@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useSignUp } from "@/contexts/SignUpContext";
 import { useUser } from "@/contexts/UserContext";
+import { useIntroVideo } from "@/contexts/IntroVideoContext";
 import {
   type AdventurePlan,
   defaultSkippedSlot,
@@ -40,6 +41,7 @@ export default function SignUpFinishScreen() {
   const { refreshProfiles, profiles } = usePlayer();
   const profilesNames = profiles.map((p) => p.name);
   const { refreshUserData, team } = useUser();
+  const { queueFirstRun } = useIntroVideo();
   const [phase, setPhase] = useState<Phase>("saving");
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<AdventurePlan | null>(null);
@@ -58,14 +60,14 @@ export default function SignUpFinishScreen() {
       // On a remount the draft has already been cleared; fall back to the saved plan.
       setPlan(result.plan ?? (await getAdventurePlan(user.id)));
       if (!names.length && result.firstExplorerName) setNames([result.firstExplorerName]);
-      await Promise.all([refreshProfiles(), refreshUserData()]);
+      await Promise.all([refreshProfiles(), refreshUserData(), queueFirstRun()]);
       clearSignUpData();
       setPhase("remind");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong saving your setup.");
       setPhase("error");
     }
-  }, [user, teamName, players, adventurePlan, refreshProfiles, refreshUserData, clearSignUpData]);
+  }, [user, teamName, players, adventurePlan, refreshProfiles, refreshUserData, clearSignUpData, queueFirstRun]);
 
   useEffect(() => {
     if (!draftLoaded || startedRef.current) return;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 import { useNavigationReturn } from "@/contexts/NavigationReturnContext";
 import { setStatusBarStyle } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -24,6 +25,7 @@ import { SecretMessage } from "@/components/onboarding/SecretMessage";
 import { FK } from "@/constants/fieldKit";
 import { GUIDES } from "@/constants/guides";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIntroVideo } from "@/contexts/IntroVideoContext";
 import { useHomeBootstrap } from "@/contexts/HomeBootstrapContext";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useProfileDashboard } from "@/contexts/ProfileDashboardContext";
@@ -134,7 +136,8 @@ export default function ClubhouseScreen() {
   const { plan, refetch: refetchPlan, setPlan } = useAdventurePlan(team?.name);
   const [locationPermission, setLocationPermission] = useState<"loading" | "granted" | "denied" | "undetermined">("loading");
   const { isSupported: exploreSupported } = useExploreRegionSupport(locationPermission);
-  const [secretPending, setSecretPendingState] = useState(false);
+  // null until read from storage, so the welcome tour never jumps ahead of an unopened secret message.
+  const [secretPending, setSecretPendingState] = useState<boolean | null>(null);
   const [secretOpen, setSecretOpen] = useState(false);
   const [missionMeta, setMissionMeta] = useState<{ duration: string | null; type: string | null } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -246,6 +249,30 @@ export default function ClubhouseScreen() {
     if (!next) return;
     pushWithReturn({ pathname: "/(tabs)/activity/mission", params: { id: String(next.id) } });
   };
+
+  // Just signed up: once the secret message is opened and the Clubhouse has settled, play the
+  // welcome tour once. Its end card goes straight to the first mission.
+  const { playFirstRunIfPending } = useIntroVideo();
+  const isFocused = useIsFocused();
+  const openMissionRef = useRef(openMission);
+  openMissionRef.current = openMission;
+  const nextRef = useRef(next);
+  nextRef.current = next;
+  const canPlayTour = clubhouseActivityReady && teamGuide != null && secretPending === false && !secretOpen && isFocused;
+  useEffect(() => {
+    if (!canPlayTour) return;
+    // A beat after the Clubhouse appears (and after the secret message sheet has slid away).
+    const timer = setTimeout(() => {
+      const upcoming = nextRef.current;
+      void playFirstRunIfPending({
+        primaryAction:
+          upcoming && !upcoming.completed
+            ? { label: "Start our first mission", onPress: () => openMissionRef.current() }
+            : undefined,
+      });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [canPlayTour, playFirstRunIfPending]);
 
   const openPlan = () => {
     if (missed && plan && user?.id) {

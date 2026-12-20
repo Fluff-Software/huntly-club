@@ -16,6 +16,7 @@ import { useHomeBootstrap } from "@/contexts/HomeBootstrapContext";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useUser } from "@/contexts/UserContext";
 import { useSignUpOptional } from "@/contexts/SignUpContext";
+import { useIntroVideo } from "@/contexts/IntroVideoContext";
 import { useLayoutScale } from "@/hooks/useLayoutScale";
 import { useActiveTrackingSession } from "@/hooks/useActiveTrackingSession";
 import { useActiveHuntSession } from "@/hooks/useActiveHuntSession";
@@ -110,6 +111,7 @@ export default function TabLayout() {
   const { session: activeTrackingSession } = useActiveTrackingSession();
   const { session: activeHuntSession } = useActiveHuntSession();
   const signUpContext = useSignUpOptional();
+  const { blocking: introVideoBlocking } = useIntroVideo();
   const showPostSignUpWelcome = signUpContext?.showPostSignUpWelcome ?? false;
   const setShowPostSignUpWelcome = signUpContext?.setShowPostSignUpWelcome;
   const tutorialStep = signUpContext?.tutorialStep ?? "done";
@@ -265,6 +267,8 @@ export default function TabLayout() {
     showTabBar &&
     isOnClubhouseTab &&
     !tutorialVisible &&
+    // Never over (or just before) the welcome tour: wait until it has played or been skipped.
+    !introVideoBlocking &&
     userData?.team != null &&
     activeTrackingSession?.status !== "active" &&
     activeHuntSession?.status !== "active";

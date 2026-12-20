@@ -27,6 +27,7 @@ import {
 } from "@/components/account/GrownUpRows";
 import { FK, FONT, RADIUS } from "@/constants/fieldKit";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIntroVideo } from "@/contexts/IntroVideoContext";
 import { useUser } from "@/contexts/UserContext";
 import { useNavigationReturn } from "@/contexts/NavigationReturnContext";
 import {
@@ -55,6 +56,7 @@ export default function SettingsScreen() {
   const { user, signOut } = useAuth();
   const { userData, updateWeeklyEmail, updateGeneralEmail } = useUser();
   const { pushWithReturn } = useNavigationReturn();
+  const { available: tourAvailable, open: openTour, refresh: refreshTour } = useIntroVideo();
 
   const weeklyEmail = userData?.weekly_email ?? true;
   const generalEmail = userData?.general_email ?? true;
@@ -131,7 +133,8 @@ export default function SettingsScreen() {
     useCallback(() => {
       setStatusBarStyle("dark");
       void getLocationPermissionStatus().then(setLocationPermission);
-    }, [])
+      void refreshTour();
+    }, [refreshTour])
   );
 
   const handleWeeklyEmail = async () => {
@@ -343,6 +346,21 @@ export default function SettingsScreen() {
             testID="settings-explore-safety"
           />
         </RowGroup>
+
+        {tourAvailable ? (
+          <>
+            <SectionLabel>Help</SectionLabel>
+            <RowGroup>
+              <LinkRow
+                icon="play-circle-outline"
+                title="Watch the Huntly World tour"
+                sub="A quick look at missions, Explore, your team and the campfire"
+                onPress={() => void openTour()}
+                testID="settings-watch-tour"
+              />
+            </RowGroup>
+          </>
+        ) : null}
 
         <SectionLabel>Legal</SectionLabel>
         <RowGroup>

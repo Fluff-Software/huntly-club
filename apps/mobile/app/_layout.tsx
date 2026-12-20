@@ -31,6 +31,7 @@ import {
   SplashScreenGate,
 } from "@/contexts/HomeBootstrapContext";
 import { ProfileDashboardProvider } from "@/contexts/ProfileDashboardContext";
+import { IntroVideoProvider } from "@/contexts/IntroVideoContext";
 import { AuthGuard } from "@/components/authentication/AuthGuard";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { supabase } from "@/services/supabase";
@@ -145,6 +146,7 @@ export default function RootLayout() {
               <PlayerProvider>
                 <ProfileDashboardProvider>
                 <HomeBootstrapProvider>
+                <IntroVideoProvider>
                   <SplashScreenGate fontsReady={fontsReady} />
                   <ThemeProvider value={DefaultTheme}>
                     <OfflineBanner />
@@ -155,6 +157,7 @@ export default function RootLayout() {
                     </LayoutAnimationConfig>
                     <StatusBar style="dark" />
                   </ThemeProvider>
+                </IntroVideoProvider>
                 </HomeBootstrapProvider>
                 </ProfileDashboardProvider>
               </PlayerProvider>

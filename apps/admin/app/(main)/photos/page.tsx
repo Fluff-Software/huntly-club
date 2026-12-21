@@ -40,7 +40,7 @@ async function getPhotosByStatus(status: number): Promise<PhotoRow[]> {
     `
     )
     .eq("status", status)
-    .order("uploaded_at", { ascending: true });
+    .order("uploaded_at", { ascending: false });
 
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as PhotoRow[];

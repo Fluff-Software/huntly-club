@@ -87,7 +87,8 @@ async function getActivitiesWithProfilesPlayed() {
     supabase
       .from("activities")
       .select("id, name, title, xp, created_at, release_date")
-      .order("id"),
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false }),
     supabase.from("profiles").select("id", { count: "exact", head: true }),
     supabase.from("user_activity_progress").select("activity_id"),
     supabase.from("campfire_sessions").select("id, title, missions").order("id"),

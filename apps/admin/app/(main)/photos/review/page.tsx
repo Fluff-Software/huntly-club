@@ -21,7 +21,7 @@ async function getForReviewPhotos(): Promise<ReviewPhoto[]> {
     `
     )
     .eq("status", STATUS_FOR_REVIEW)
-    .order("uploaded_at", { ascending: true });
+    .order("uploaded_at", { ascending: false });
 
   if (error) throw new Error(error.message);
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -6,6 +6,7 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { FKButton, FKEyebrow, FKScreen } from "@/components/fieldkit";
+import { MembershipStage } from "@/components/membership/MembershipStage";
 import { SecretMessage } from "@/components/onboarding/SecretMessage";
 import { FK, FONT, RADIUS, TYPE } from "@/constants/fieldKit";
 import { guideForTeamName } from "@/constants/guides";
@@ -26,19 +27,22 @@ import { useResetToTabs } from "@/hooks/useResetToTabs";
 import { completeOnboarding } from "@/services/onboardingService";
 import { setSecretMessagePending } from "@/services/secretMessageService";
 import { settleIn } from "@/constants/motion";
+import { toMembershipMember } from "@/utils/membership";
 
-type Phase = "saving" | "error" | "remind" | "secret";
+type Phase = "saving" | "error" | "remind" | "cards" | "secret";
 
 /**
  * After the account exists: save team, explorers and plan; confirm the slot and
  * ask for reminder permission (with the reason, at the moment of booking); then
- * hand the phone to the child for their guide's secret message.
+ * hand the phone to the children: each opens their own membership card, and
+ * their guide leaves them a secret message.
  */
 export default function SignUpFinishScreen() {
   const { user } = useAuth();
   const { players, selectedTeamName, adventurePlan, clearSignUpData, draftLoaded } = useSignUp();
   const { refreshProfiles, profiles } = usePlayer();
   const profilesNames = profiles.map((p) => p.name);
+  const members = useMemo(() => profiles.map(toMembershipMember), [profiles]);
   const { refreshUserData, team } = useUser();
   const [phase, setPhase] = useState<Phase>("saving");
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +88,9 @@ export default function SignUpFinishScreen() {
     if (!resetToTabs()) router.replace("/(tabs)");
   };
 
+  /** Straight to the message if the explorers didn't load, so nobody is stranded. */
+  const handToChildren = () => setPhase(members.length ? "cards" : "secret");
+
   const handleRemind = async () => {
     setAsking(true);
     // They've just been asked; don't follow up with the one-time Clubhouse prompt.
@@ -93,9 +100,18 @@ export default function SignUpFinishScreen() {
       if (granted) await syncAdventureReminders(plan, guide.guideName);
     } finally {
       setAsking(false);
-      setPhase("secret");
+      handToChildren();
     }
   };
+
+  if (phase === "cards") {
+    return (
+      <>
+        <Stack.Screen options={{ gestureEnabled: false }} />
+        <MembershipStage members={members} teamName={teamName} occasion="first" onDone={() => setPhase("secret")} />
+      </>
+    );
+  }
 
   if (phase === "secret") {
     const evening = new Date().getHours() >= 19 || new Date().getHours() < 5;
@@ -161,7 +177,7 @@ export default function SignUpFinishScreen() {
           <FKButton label="Remind me" icon="notifications" onPress={handleRemind} loading={asking} testID="finish-remind" />
           <FKButton label="No reminders, thanks" variant="link" onPress={() => {
             void markPushOptInPromptShown();
-            setPhase("secret");
+            handToChildren();
           }} testID="finish-no-remind" />
         </>
       }

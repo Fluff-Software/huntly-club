@@ -8,7 +8,13 @@ const DEFAULT_MISSION_IMAGE = require("@/assets/images/laser-fortress.jpg");
 
 export type MissionActivityCard = MissionCardData & {
   xp: number | null;
-  categories: string[];
+  /** Category ids. */
+  categories: number[];
+  releaseDate: string | null;
+  /** Free text from the admin, e.g. "20 mins". */
+  estimatedDuration: string | null;
+  /** "indoor", "outdoor", "hybrid" or not set. */
+  missionType: string | null;
 };
 
 type ActivityRow = {
@@ -17,7 +23,9 @@ type ActivityRow = {
   title: string;
   description: string | null;
   xp: number | null;
-  categories?: string[] | null;
+  categories?: number[] | null;
+  estimated_duration: string | null;
+  mission_type: string | null;
   release_date: string | null;
   session_order: number | null;
 };
@@ -31,6 +39,9 @@ function toMissionActivityCard(a: ActivityRow): MissionActivityCard {
     description: a.description ?? "",
     xp: a.xp ?? null,
     categories: Array.isArray(a.categories) ? a.categories : [],
+    releaseDate: a.release_date,
+    estimatedDuration: a.estimated_duration ?? null,
+    missionType: a.mission_type ?? null,
   };
 }
 
@@ -41,6 +52,8 @@ export type UseLatestMissionsOptions = {
   allProfileIds?: number[];
   /** Activity ids to include in the any-profile completion check (e.g. saved first mission). */
   extraActivityIds?: number[];
+  /** Hold off fetching (and stay `loading`) until this is true, e.g. while profiles load. */
+  enabled?: boolean;
 };
 
 /** The most recently released, published missions — newest release_date first. */
@@ -58,6 +71,7 @@ export function useLatestMissions(
   const limit = options?.limit ?? 6;
   const allProfileIds = options?.allProfileIds;
   const extraActivityIds = options?.extraActivityIds;
+  const enabled = options?.enabled ?? true;
 
   const [missions, setMissions] = useState<MissionActivityCard[]>([]);
   const [completedActivityIds, setCompletedActivityIds] = useState<Set<string>>(new Set());
@@ -68,13 +82,14 @@ export function useLatestMissions(
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
+    if (!enabled) return;
     setError(null);
     setLoading(true);
     const today = ukTodayForChapterUnlockGate();
 
     const { data: activityRows, error: activitiesError } = await supabase
       .from("activities")
-      .select("id, image, title, description, xp, categories, release_date, session_order")
+      .select("id, image, title, description, xp, categories, estimated_duration, mission_type, release_date, session_order")
       .eq("content_status", "published")
       .not("release_date", "is", null)
       .lte("release_date", today)
@@ -90,7 +105,7 @@ export function useLatestMissions(
       return;
     }
 
-    const cards = (activityRows ?? []).map((row) => toMissionActivityCard(row as ActivityRow));
+    const cards = (activityRows ?? []).map((row) => toMissionActivityCard(row as unknown as ActivityRow));
     setMissions(cards);
 
     const activityIds = cards.map((c) => c.id);
@@ -133,7 +148,7 @@ export function useLatestMissions(
     }
 
     setLoading(false);
-  }, [profileId, allProfileIds, extraActivityIds, limit]);
+  }, [profileId, allProfileIds, extraActivityIds, limit, enabled]);
 
   useEffect(() => {
     fetchData();

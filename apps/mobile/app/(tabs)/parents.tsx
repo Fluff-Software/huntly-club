@@ -11,6 +11,7 @@ import { FK, FONT, RADIUS, TYPE } from "@/constants/fieldKit";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useUser } from "@/contexts/UserContext";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { supabase } from "@/services/supabase";
 import { getCategories } from "@/services/categoriesService";
 import { familySentence } from "@/utils/familyNames";
@@ -62,6 +63,10 @@ export default function ParentsScreen() {
       // setIsAuthenticated(false);
     }, [])
   );
+
+  useOnReconnect(() => {
+    if (user?.id) void fetchExplorersData();
+  });
 
   const fetchExplorersData = async () => {
     try {

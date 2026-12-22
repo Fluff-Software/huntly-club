@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { type Guide, GUIDES } from "@/constants/guides";
 import { teamKeyFromName, type TeamKey } from "@/constants/fieldKit";
 import {
@@ -138,6 +139,8 @@ export function useTeamRace(
       setLoading(false);
     }
   }, [myTeamName, myTeamId, idsKey, detail]);
+
+  useOnReconnect(() => void load());
 
   return { race, loading, error, load };
 }

@@ -58,6 +58,7 @@ import {
 const MAP_FAB_GAP = 28;
 import { useAuth } from "@/contexts/AuthContext";
 import { usePlayer } from "@/contexts/PlayerContext";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import {
   ExploreStopsRequestError,
   claimExploreStop,
@@ -677,6 +678,11 @@ export default function ExploreScreen() {
       quiet: lastFetchAt.current != null,
     });
   }, [loc, fetchStops]);
+
+  useOnReconnect(() => {
+    if (loc.status !== "ready") return;
+    void fetchStops(loc.latitude, loc.longitude, FIXED_RADIUS_METRES, { force: true, merge: true, quiet: true });
+  });
 
   // After safety is accepted, try to get GPS (may open the location modal).
   useEffect(() => {

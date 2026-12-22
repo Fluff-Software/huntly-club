@@ -24,7 +24,7 @@ const byKey = (k: TeamKey | null | undefined) => (k ? GUIDES.find((g) => g.team 
  * is remembered on the device so returning families see theirs straight away.
  */
 export function useTeamGuide(): { guide: Guide | null; loading: boolean } {
-  const { team, loading } = useUser();
+  const { team, loading, loadFailed } = useUser();
   const live = teamKeyFromName(team?.name);
   const [cached, setCached] = useState<TeamKey | null | undefined>(cachedTeam);
 
@@ -41,6 +41,7 @@ export function useTeamGuide(): { guide: Guide | null; loading: boolean } {
   }, [live]);
 
   // A loaded user with a different team wins over the cache (e.g. after switching team).
-  const guide = live ? byKey(live) : loading ? byKey(cached) : null;
+  // Without signal the remembered team is still right, so keep showing it.
+  const guide = live ? byKey(live) : loading || loadFailed ? byKey(cached) : null;
   return { guide, loading: !guide && (loading || cached === undefined) };
 }

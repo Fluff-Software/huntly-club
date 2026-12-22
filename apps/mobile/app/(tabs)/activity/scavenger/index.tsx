@@ -18,6 +18,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ThemedText } from "@/components/ThemedText";
 import { useLayoutScale } from "@/hooks/useLayoutScale";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { usePlayer } from "@/contexts/PlayerContext";
 import {
   SCAVENGER_ACCENT,
@@ -165,6 +166,9 @@ export default function ScavengerBrowseScreen() {
       void load();
     }
   }, [profileId, load]);
+  useOnReconnect(() => {
+    if (quests.length === 0) void load();
+  });
 
   const stateByQuest = useMemo(() => {
     const map = new Map<string, ScavengerQuestState>();

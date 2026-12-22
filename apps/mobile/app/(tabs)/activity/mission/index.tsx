@@ -17,6 +17,8 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { FKButton } from "@/components/fieldkit";
 import { ThemedText } from "@/components/ThemedText";
 import { useLayoutScale } from "@/hooks/useLayoutScale";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
+import { MissionLoadError } from "@/components/mission/MissionLoadError";
 import { getActivityById, getActivityImageSource } from "@/services/packService";
 import {
   getRandomActivityPhotos,
@@ -68,7 +70,8 @@ export default function InstructionScreen() {
         setClubPhotos(photos);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load activity");
+      console.error("Couldn't load mission", e);
+      setError("We couldn't load this mission. Check your signal and try again.");
       setActivity(null);
       setClubPhotos([]);
     } finally {
@@ -79,6 +82,9 @@ export default function InstructionScreen() {
   useEffect(() => {
     loadActivity();
   }, [loadActivity]);
+  useOnReconnect(() => {
+    if (!activity) void loadActivity();
+  });
 
   useEffect(() => {
     if (!activity?.id || !id) return;
@@ -335,17 +341,7 @@ export default function InstructionScreen() {
   }
 
   if (error || !activity) {
-    return (
-      <SafeAreaView
-        style={[styles.container, styles.loadingContainer]}
-        edges={["top", "left", "right"]}
-      >
-        <ThemedText style={styles.errorText}>
-          {error ?? "Activity not found"}
-        </ThemedText>
-        <FKButton label="Back to Missions" icon="arrow-back" onPress={() => router.replace("/(tabs)/missions")} style={{ marginTop: 20, alignSelf: "stretch" }} />
-      </SafeAreaView>
-    );
+    return <MissionLoadError message={error} onRetry={() => void loadActivity()} />;
   }
 
   const imageSource = getActivityImageSource(activity.image);

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { supabase } from "@/services/supabase";
 
 export type ParentResource = {
@@ -32,7 +33,6 @@ export function useParentResources(): {
 
     if (fetchError) {
       setError(fetchError.message ?? "Failed to load resources");
-      setResources([]);
     } else {
       setResources((data ?? []) as ParentResource[]);
     }
@@ -42,6 +42,8 @@ export function useParentResources(): {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useOnReconnect(() => void fetchData());
 
   return {
     resources,

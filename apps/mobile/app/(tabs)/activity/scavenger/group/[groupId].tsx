@@ -21,6 +21,7 @@ import {
   ScavengerImage,
 } from "@/components/scavenger/ScavengerImage";
 import { useLayoutScale } from "@/hooks/useLayoutScale";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { usePlayer } from "@/contexts/PlayerContext";
 import {
   SCAVENGER_ACCENT,
@@ -107,6 +108,9 @@ export default function ScavengerGroupScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  useOnReconnect(() => {
+    if (!group) void load();
+  });
 
   const visibleQuests = useMemo(
     () => quests.filter((quest) => !quest.lockable),

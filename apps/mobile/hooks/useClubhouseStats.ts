@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { supabase } from "@/services/supabase";
 
 export type ClubhouseStats = {
@@ -47,12 +48,15 @@ export function computeStreakWeeks(timestamps: string[], now = new Date()): numb
 export function useClubhouseStats(profileIds: number[]) {
   const [stats, setStats] = useState<ClubhouseStats>(EMPTY);
   const [loading, setLoading] = useState(true);
+  /** False until real numbers arrive, so zeros aren't mistaken for a brand new family. */
+  const [loaded, setLoaded] = useState(false);
   const key = profileIds.join(",");
 
   const refetch = useCallback(async () => {
     const ids = key ? key.split(",").map(Number) : [];
     if (ids.length === 0) {
       setStats(EMPTY);
+      setLoaded(false);
       setLoading(false);
       return;
     }
@@ -79,6 +83,11 @@ export function useClubhouseStats(profileIds: number[]) {
         .in("profile_id", ids)
         .not("completed_at", "is", null),
     ]);
+    if (missionsRes.error || cardsRes.error || totalRes.error) {
+      // Keep the last numbers rather than showing a family their streak has gone.
+      setLoading(false);
+      return;
+    }
     const missionTimes = ((missionsRes.data ?? []) as { completed_at: string }[]).map((r) => r.completed_at);
     const cardTimes = ((cardsRes.data ?? []) as { claimed_at: string }[]).map((r) => r.claimed_at);
     const thisWeek = weekStart(new Date()).getTime();
@@ -91,6 +100,7 @@ export function useClubhouseStats(profileIds: number[]) {
       lastActivityAt: all[0] ?? null,
       lastMissionAt: missionTimes[0] ?? null,
     });
+    setLoaded(true);
     setLoading(false);
   }, [key]);
 
@@ -98,5 +108,7 @@ export function useClubhouseStats(profileIds: number[]) {
     void refetch();
   }, [refetch]);
 
-  return { stats, loading, refetch };
+  useOnReconnect(() => void refetch());
+
+  return { stats, loading, loaded, refetch };
 }

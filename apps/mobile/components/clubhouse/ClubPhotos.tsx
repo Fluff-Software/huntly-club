@@ -13,6 +13,7 @@ import {
 import { Image } from "expo-image";
 import { FK, FONT, RADIUS, teamKeyFromName } from "@/constants/fieldKit";
 import { GUIDES } from "@/constants/guides";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { type ClubPhotoCardItem, getRandomClubPhotos } from "@/services/activityProgressService";
 
 const PAGE_SIZE = 6;
@@ -32,6 +33,12 @@ export function ClubPhotos() {
   const loadingMoreRef = useRef(false);
   const scrollX = useRef(new Animated.Value(0)).current;
 
+  const hasCards = !!cards?.length;
+  const [attempt, setAttempt] = useState(0);
+  useOnReconnect(() => {
+    if (!hasCards) setAttempt((n) => n + 1);
+  });
+
   useEffect(() => {
     let cancelled = false;
     getRandomClubPhotos(PAGE_SIZE)
@@ -40,7 +47,7 @@ export function ClubPhotos() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const loadMore = useCallback(async () => {
     if (!cards || loadingMoreRef.current || cards.length === 0 || cards.length >= MAX_CARDS) return;

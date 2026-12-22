@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { supabase } from "@/services/supabase";
 import { ukTodayForChapterUnlockGate } from "@/utils/ukChapterTime";
 
@@ -29,7 +30,6 @@ export function useNextMissionReleaseDate(): {
 
     if (activitiesError) {
       setError(activitiesError.message ?? "Failed to load next release");
-      setNextReleaseDate(null);
       setLoading(false);
       return;
     }
@@ -41,6 +41,8 @@ export function useNextMissionReleaseDate(): {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useOnReconnect(() => void fetchData());
 
   return { nextReleaseDate, loading, error, refetch: fetchData };
 }

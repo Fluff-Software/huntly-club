@@ -3,9 +3,9 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useMemo,
   useRef,
 } from "react";
-import { View } from "react-native";
 import NetInfo, { type NetInfoState } from "@react-native-community/netinfo";
 
 type NetworkContextType = {
@@ -13,17 +13,20 @@ type NetworkContextType = {
   isConnected: boolean;
   /** True only after we have received at least one state (avoids flashing offline on init). */
   isReady: boolean;
+  /** Goes up by one each time the device comes back online. */
+  reconnectCount: number;
 };
 
 const NetworkContext = createContext<NetworkContextType | undefined>(undefined);
 
 /**
- * When the user goes from offline → online, we remount the entire app tree (by changing key)
- * so that all providers, screens, and state refresh as if the app was freshly opened.
+ * Tracks the connection. Coming back online never remounts the app: families are
+ * often mid-mission with patchy signal, and a remount would throw away photos and
+ * answers they haven't sent yet. Anything that needs fresh data uses `useOnReconnect`.
  */
 export function NetworkProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<NetInfoState | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [reconnectCount, setReconnectCount] = useState(0);
   const prevConnectedRef = useRef<boolean | null>(null);
 
   useEffect(() => {
@@ -38,36 +41,22 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (state === null) return;
-    const isConnected = state.isConnected ?? false;
-    const prev = prevConnectedRef.current;
-
-    if (prev === null) {
-      prevConnectedRef.current = isConnected;
-      return;
+    const connected = state.isConnected ?? false;
+    if (prevConnectedRef.current === false && connected) {
+      setReconnectCount((count) => count + 1);
     }
-    if (prev === false && isConnected === true) {
-      setRefreshKey((k) => k + 1);
-      prevConnectedRef.current = true;
-    } else if (!isConnected) {
-      prevConnectedRef.current = false;
-    }
+    prevConnectedRef.current = connected;
   }, [state]);
 
   const isConnected = state?.isConnected ?? false;
   const isReady = state !== null;
 
-  const value: NetworkContextType = {
-    isConnected,
-    isReady,
-  };
-
-  return (
-    <NetworkContext.Provider value={value}>
-      <View key={refreshKey} style={{ flex: 1 }}>
-        {children}
-      </View>
-    </NetworkContext.Provider>
+  const value = useMemo<NetworkContextType>(
+    () => ({ isConnected, isReady, reconnectCount }),
+    [isConnected, isReady, reconnectCount]
   );
+
+  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 }
 
 export function useNetwork(): NetworkContextType {

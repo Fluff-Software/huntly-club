@@ -10,6 +10,7 @@ import { router, useFocusEffect } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { useLayoutScale } from "@/hooks/useLayoutScale";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { useNavigationReturn } from "@/contexts/NavigationReturnContext";
 import {
   fetchCampfireTileRefresh,
@@ -106,6 +107,8 @@ export function CampfireTile({
       };
     }, [refresh])
   );
+
+  useOnReconnect(() => void refresh());
 
   useEffect(() => {
     onReadyChange?.(statusReady);

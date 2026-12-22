@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import type { ImageSourcePropType } from "react-native";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { supabase } from "@/services/supabase";
 import type { MissionCardData } from "@/constants/missionCards";
 import { ukTodayForChapterUnlockGate } from "@/utils/ukChapterTime";
@@ -83,7 +84,6 @@ export function useLatestMissions(
 
   const fetchData = useCallback(async () => {
     if (!enabled) return;
-    setError(null);
     setLoading(true);
     const today = ukTodayForChapterUnlockGate();
 
@@ -99,12 +99,14 @@ export function useLatestMissions(
       .limit(limit);
 
     if (activitiesError) {
-      setError(activitiesError.message ?? "Failed to load missions");
-      setMissions([]);
+      // Keep whatever we already have: yesterday's missions beat an empty screen.
+      console.warn("Couldn't load missions", activitiesError.message);
+      setError("We couldn't load your missions.");
       setLoading(false);
       return;
     }
 
+    setError(null);
     const cards = (activityRows ?? []).map((row) => toMissionActivityCard(row as unknown as ActivityRow));
     setMissions(cards);
 
@@ -117,13 +119,13 @@ export function useLatestMissions(
     ];
 
     if (profileId != null && activityIds.length > 0) {
-      const { data: progressRows } = await supabase
+      const { data: progressRows, error: progressError } = await supabase
         .from("user_activity_progress")
         .select("activity_id")
         .eq("profile_id", profileId)
         .in("activity_id", activityIds.map((id) => parseInt(id, 10)))
         .not("completed_at", "is", null);
-      setCompletedActivityIds(
+      if (!progressError) setCompletedActivityIds(
         new Set((progressRows ?? []).map((p: { activity_id: number }) => String(p.activity_id)))
       );
     } else {
@@ -132,13 +134,13 @@ export function useLatestMissions(
 
     const householdProfileIds = allProfileIds?.filter((id) => Number.isFinite(id)) ?? [];
     if (householdProfileIds.length > 0 && numericActivityIds.length > 0) {
-      const { data: anyProfileRows } = await supabase
+      const { data: anyProfileRows, error: anyProfileError } = await supabase
         .from("user_activity_progress")
         .select("activity_id")
         .in("profile_id", householdProfileIds)
         .in("activity_id", numericActivityIds)
         .not("completed_at", "is", null);
-      setCompletedByAnyProfileActivityIds(
+      if (!anyProfileError) setCompletedByAnyProfileActivityIds(
         new Set(
           (anyProfileRows ?? []).map((p: { activity_id: number }) => String(p.activity_id))
         )
@@ -153,6 +155,8 @@ export function useLatestMissions(
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useOnReconnect(() => void fetchData());
 
   return {
     missions,

@@ -26,6 +26,7 @@ import {
   ScavengerImage,
 } from "@/components/scavenger/ScavengerImage";
 import { useLayoutScale } from "@/hooks/useLayoutScale";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { usePlayer } from "@/contexts/PlayerContext";
 import {
   SCAVENGER_BG,
@@ -128,6 +129,9 @@ export default function ScavengerQuestOverviewScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  useOnReconnect(() => {
+    if (!quest) void load();
+  });
 
   const found = state?.found_items.length ?? 0;
   const total = items.length;

@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { usePlayer } from "@/contexts/PlayerContext";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { getBankedPacks } from "@/services/exploreStopsService";
 import type { ExplorePackRecord } from "@/types/exploreStops";
 
@@ -32,6 +33,8 @@ export function useBankedPacksByProfile() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useOnReconnect(() => void refresh());
 
   return { bankedPacksByProfile, refresh };
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useNavigationReturn } from "@/contexts/NavigationReturnContext";
 import { setStatusBarStyle } from "expo-status-bar";
@@ -18,10 +18,10 @@ import {
   YourWeekCard,
 } from "@/components/clubhouse/ClubhouseCards";
 import { ClubPhotos } from "@/components/clubhouse/ClubPhotos";
-import { FKLoading } from "@/components/fieldkit";
+import { FKButton, FKLoading } from "@/components/fieldkit";
 import { getAvailableActivityTypes } from "@/constants/activityTypes";
 import { SecretMessage } from "@/components/onboarding/SecretMessage";
-import { FK } from "@/constants/fieldKit";
+import { FK, TYPE } from "@/constants/fieldKit";
 import { GUIDES } from "@/constants/guides";
 import { useAuth } from "@/contexts/AuthContext";
 import { useHomeBootstrap } from "@/contexts/HomeBootstrapContext";
@@ -100,9 +100,9 @@ function isAdventureTime(slot: Date | null, now = new Date()): boolean {
 export default function ClubhouseScreen() {
   const { pushWithReturn } = useNavigationReturn();
   const { clubhouseActivityReady, requireClubhouseActivityReady, markClubhouseActivityReady } = useHomeBootstrap();
-  const { profiles, loading: profilesLoading } = usePlayer();
+  const { profiles, loading: profilesLoading, refreshProfiles } = usePlayer();
   const { preload: preloadProfileDashboard } = useProfileDashboard();
-  const { team, teamId } = useUser();
+  const { team, teamId, loadFailed: teamLoadFailed, refreshUserData } = useUser();
   const { user } = useAuth();
   const isTutorialActive = useTutorialActive();
   const { guide: teamGuide } = useTeamGuide();
@@ -113,7 +113,7 @@ export default function ClubhouseScreen() {
   const names = profiles.map((p) => p.name);
   const displayName = familyHeading(names);
 
-  const { missions, completedByAnyProfileActivityIds, loading: missionsLoading, refetch: refetchMissions } =
+  const { missions, completedByAnyProfileActivityIds, loading: missionsLoading, error: missionsError, refetch: refetchMissions } =
     useLatestMissions(firstProfileId, { allProfileIds });
   const latestMissions = useMemo(
     () =>
@@ -130,7 +130,7 @@ export default function ClubhouseScreen() {
     () => pickNextMission(missions, completedByAnyProfileActivityIds),
     [missions, completedByAnyProfileActivityIds]
   );
-  const { stats, loading: statsLoading, refetch: refetchStats } = useClubhouseStats(allProfileIds);
+  const { stats, loading: statsLoading, loaded: statsLoaded, refetch: refetchStats } = useClubhouseStats(allProfileIds);
   const { plan, refetch: refetchPlan, setPlan } = useAdventurePlan(team?.name);
   const [locationPermission, setLocationPermission] = useState<"loading" | "granted" | "denied" | "undetermined">("loading");
   const { isSupported: exploreSupported } = useExploreRegionSupport(locationPermission);
@@ -174,7 +174,22 @@ export default function ClubhouseScreen() {
     await loadRaceData();
   }, [user?.id, loadRaceData]);
 
-  const ready = !missionsLoading && !statsLoading && teamGuide != null;
+  /** Opened without signal: there's a guide to show, but no missions yet. */
+  const cantReach = missionsError != null && missions.length === 0;
+  const isNewFamily = statsLoaded && stats.missionsTotal === 0;
+
+  const tryAgain = () => {
+    void refreshProfiles();
+    void refreshUserData();
+    void refetchMissions();
+    void refetchStats();
+    void refetchPlan();
+    void loadRace();
+  };
+
+  /** The team has never loaded on this phone, so there's nothing to show but a way to try again. */
+  const unreachable = !teamGuide && teamLoadFailed;
+  const ready = unreachable || (!missionsLoading && !statsLoading && teamGuide != null);
 
   useLayoutEffect(() => {
     requireClubhouseActivityReady();
@@ -216,8 +231,9 @@ export default function ClubhouseScreen() {
       : { kind: "none" };
 
   const guideLine = (() => {
+    if (cantReach) return "I can't reach Huntly World just now. Shall we try again?";
     if (adventureTime) return `It's adventure time! I'm ready when you are.`;
-    if (stats.missionsTotal === 0) return `Your first mission is ready. I picked it just for you!`;
+    if (isNewFamily) return `Your first mission is ready. I picked it just for you!`;
     if (latestAllDone && exploreSupported) return `Latest missions done! Psst: cards are hiding near you.`;
     if (latestAllDone) return `Both latest missions done. You're a legend!`;
     if (exploreSupported && stats.cardsThisWeek === 0) return `Psst! A card is hiding somewhere near you today.`;
@@ -228,7 +244,7 @@ export default function ClubhouseScreen() {
     ? "IT'S ADVENTURE TIME"
     : next?.completed
       ? "ALL CAUGHT UP"
-      : stats.missionsTotal === 0
+      : isNewFamily
         ? "YOUR FIRST MISSION"
         : "NEXT MISSION";
 
@@ -254,6 +270,17 @@ export default function ClubhouseScreen() {
     }
     router.push("/(tabs)/reminders" as Parameters<typeof router.push>[0]);
   };
+
+  if (unreachable) {
+    return (
+      <SafeAreaView style={[styles.root, styles.unreachable]}>
+        <Text style={[TYPE.body, { textAlign: "center" }]}>
+          We can't reach Huntly World just now. Check your signal and try again.
+        </Text>
+        <FKButton label="Try again" icon="refresh" onPress={tryAgain} style={{ marginTop: 20 }} />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -281,6 +308,10 @@ export default function ClubhouseScreen() {
             </Animated.View>
           )}
 
+          {cantReach ? (
+            <FKButton label="Try again" icon="refresh" onPress={tryAgain} loading={missionsLoading} style={{ marginBottom: 14 }} />
+          ) : null}
+
           {next ? (
             <Animated.View entering={FadeInDown.duration(350).delay(60)}>
               <AdventureHeroCard
@@ -306,10 +337,14 @@ export default function ClubhouseScreen() {
             </Animated.View>
           ) : null}
 
+          {/* Both describe what a family has or hasn't done, so they wait until we know. */}
+          {cantReach ? null : (
           <Animated.View entering={FadeInDown.duration(350).delay(120)}>
             <PlanBanner state={planState} onPress={openPlan} />
           </Animated.View>
+          )}
 
+          {cantReach ? null : (
           <Animated.View entering={FadeInDown.duration(350).delay(160)}>
             <YourWeekCard
               latestMissions={latestMissions}
@@ -323,7 +358,7 @@ export default function ClubhouseScreen() {
               onExplore={() => router.push("/(tabs)/activity/explore" as Parameters<typeof router.push>[0])}
             />
           </Animated.View>
-
+          )}
 
           <Animated.View entering={FadeInDown.duration(350).delay(200)}>
             <ThingsToDoCard
@@ -357,6 +392,7 @@ export default function ClubhouseScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: FK.moss },
+  unreachable: { justifyContent: "center", paddingHorizontal: 22 },
   content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24 },
   blob: {
     position: "absolute",

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { useAuth } from "@/contexts/AuthContext";
-import { type AdventurePlan, getAdventurePlan } from "@/services/adventurePlanService";
+import { type AdventurePlan, fetchAdventurePlan } from "@/services/adventurePlanService";
 import { guideForTeam, syncAdventureReminders } from "@/services/adventureReminderService";
 
 /**
@@ -18,7 +19,16 @@ export function useAdventurePlan(teamName: string | null | undefined) {
       setLoading(false);
       return null;
     }
-    const next = await getAdventurePlan(user.id);
+    let next: AdventurePlan | null;
+    try {
+      next = await fetchAdventurePlan(user.id);
+    } catch (e) {
+      // Not knowing the plan isn't the same as having none: re-syncing now would
+      // cancel the reminders already set on this phone.
+      console.warn("Couldn't load the adventure plan", e);
+      setLoading(false);
+      return null;
+    }
     setPlan(next);
     setLoading(false);
     void syncAdventureReminders(next, guideForTeam(teamName));
@@ -28,6 +38,8 @@ export function useAdventurePlan(teamName: string | null | undefined) {
   useEffect(() => {
     void refetch();
   }, [refetch]);
+
+  useOnReconnect(() => void refetch());
 
   return { plan, loading, refetch, setPlan };
 }

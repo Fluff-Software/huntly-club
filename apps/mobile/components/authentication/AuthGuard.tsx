@@ -5,6 +5,7 @@ import { useRouter, useSegments } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePurchases } from "@/contexts/PurchasesContext";
 import { useSignUpOptional } from "@/contexts/SignUpContext";
+import { useNetwork } from "@/contexts/NetworkContext";
 import { useExploreAreaWarmup } from "@/hooks/useExploreAreaWarmup";
 import { useResetToTabs } from "@/hooks/useResetToTabs";
 import { getProfiles, getUserData } from "@/services/profileService";
@@ -43,7 +44,9 @@ type AuthGuardProps = {
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const { user, session, loading } = useAuth();
-  const { hasAccess, isLoading: purchasesLoading } = usePurchases();
+  const { hasAccess, accessCheckFailed, isLoading: purchasesLoading } = usePurchases();
+  // A failed lookup is tried again as soon as the signal comes back.
+  const { reconnectCount } = useNetwork();
   const segments = useSegments();
   const rawRouter = useRouter();
   // Auth state settles over several renders; don't fire the same redirect repeatedly
@@ -121,18 +124,10 @@ export function AuthGuard({ children }: AuthGuardProps) {
             routeAfterSignupCheck(router, profiles, userData, signUpContext?.hasPendingSetup ?? false, goToTabs);
           })
           .catch((error) => {
+            // A failed lookup says nothing about their account. Let them into the app;
+            // if setup really is unfinished, the next check that gets through sends them back.
             console.error("Error checking profiles/user data:", error);
-            getProfiles(user.id)
-              .then((profiles) => {
-                if (profiles.length === 0) {
-                  router.replace("/sign-up/players");
-                } else {
-                  router.replace("/sign-up/team");
-                }
-              })
-              .catch(() => {
-                router.replace("/sign-up/players");
-              });
+            goToTabs();
           })
           .finally(() => setCheckingProfiles(false));
       } else {
@@ -152,30 +147,20 @@ export function AuthGuard({ children }: AuthGuardProps) {
           // Require active subscription (or grandfathered access) for signed-in users
           // with complete setup to access the app.
           const inSubscriptionRequired = segments[0] === "subscription-required";
-          if (!inSubscriptionRequired && !purchasesLoading && !hasAccess) {
+          if (!inSubscriptionRequired && !purchasesLoading && !hasAccess && !accessCheckFailed) {
             router.replace("/subscription-required");
           }
         })
         .catch((error) => {
+          // Usually no signal, often mid-adventure: leave them exactly where they are.
           console.error("Error checking profiles/user data:", error);
-          getProfiles(user.id)
-            .then((profiles) => {
-              if (profiles.length === 0) {
-                router.replace("/sign-up/players");
-              } else {
-                router.replace("/sign-up/team");
-              }
-            })
-            .catch(() => {
-              router.replace("/sign-up/players");
-            });
         })
         .finally(() => setCheckingProfiles(false));
       return;
     }
 
     setCheckingProfiles(false);
-  }, [user, session, loading, segments, hasAccess, purchasesLoading, signUpContext?.draftLoaded, signUpContext?.hasPendingSetup]);
+  }, [user, session, loading, segments, hasAccess, accessCheckFailed, purchasesLoading, reconnectCount, signUpContext?.draftLoaded, signUpContext?.hasPendingSetup]);
 
   // We still validate profiles/userData during normal navigation, but we don't want a blocking
   // full-screen spinner during tab switches. Keep the UI responsive and only block during

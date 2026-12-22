@@ -6,6 +6,7 @@ import { setStatusBarStyle } from "expo-status-bar";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { FKLoading, FKScreen } from "@/components/fieldkit";
+import { MembershipWalletButton } from "@/components/membership/MembershipWalletButton";
 import { ParentPinModal } from "@/components/ParentPinModal";
 import { FK, FONT, RADIUS, TYPE } from "@/constants/fieldKit";
 import { usePlayer } from "@/contexts/PlayerContext";
@@ -120,6 +121,10 @@ export default function MeScreen() {
             ))}
           </View>
         ) : null}
+
+        <View style={styles.wallet}>
+          <MembershipWalletButton profiles={profiles} />
+        </View>
 
         <View style={styles.stats}>
           <Stat value={stats.missionsTotal} label={stats.missionsTotal === 1 ? "Mission" : "Missions"} />
@@ -250,6 +255,7 @@ const styles = StyleSheet.create({
   },
   explorerInitial: { fontFamily: FONT.display, fontSize: 20, color: FK.white },
   explorerName: { fontFamily: FONT.displayBold, fontSize: 13, color: FK.ink, marginTop: 4, maxWidth: "100%" },
+  wallet: { marginTop: 18 },
   stats: { flexDirection: "row", gap: 10, marginTop: 18 },
   stat: { flex: 1, backgroundColor: FK.paper, borderRadius: RADIUS.md, padding: 14 },
   statValue: { fontFamily: FONT.display, fontSize: 30, color: FK.ink },

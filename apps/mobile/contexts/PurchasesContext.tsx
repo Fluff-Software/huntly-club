@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
+import { useOnReconnect } from '@/hooks/useOnReconnect';
 import { getUserData } from '@/services/profileService';
 import {
   type CustomerInfo,
@@ -28,6 +29,8 @@ type PurchasesContextType = {
   isGrandfathered: boolean;
   /** Whether the user should be treated as having access: a real subscription OR grandfathered. */
   hasAccess: boolean;
+  /** We couldn't look up their access (usually no signal), so `hasAccess` being false proves nothing. */
+  accessCheckFailed: boolean;
   purchasePackage: (pkg: PurchasesPackage) => Promise<CustomerInfo | null>;
   restorePurchases: () => Promise<CustomerInfo | null>;
   refreshSubscriptionStatus: () => Promise<void>;
@@ -39,67 +42,84 @@ type PurchasesContextType = {
   presentCustomerCenter: () => Promise<void>;
 };
 
+const NO_SUBSCRIPTION: UserSubscriptionInfo = {
+  isSubscribed: false,
+  status: 'unknown',
+  expirationDate: null,
+  productIdentifier: null,
+};
+
 const PurchasesContext = createContext<PurchasesContextType | undefined>(undefined);
 
 export const PurchasesProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   const [offerings, setOfferings] = useState<PurchasesOffering | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [isGrandfathered, setIsGrandfathered] = useState(false);
-  const [subscriptionInfo, setSubscriptionInfo] = useState<UserSubscriptionInfo>({
-    isSubscribed: false,
-    status: 'unknown',
-    expirationDate: null,
-    productIdentifier: null,
-  });
+  const [accessCheckFailed, setAccessCheckFailed] = useState(false);
+  const [subscriptionInfo, setSubscriptionInfo] = useState<UserSubscriptionInfo>(NO_SUBSCRIPTION);
+
+  const initRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
-    const init = async () => {
-      setIsLoading(true);
-      try {
-        await initializePurchases();
-        const offerings = await getOfferings();
-        setOfferings(offerings);
-      } catch (error) {
-        console.error('Error initializing purchases:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    void init();
+    initRef.current = initializePurchases().catch((error) => {
+      console.error('Error initializing purchases:', error);
+    });
+    void initRef.current.then(getOfferings).then(setOfferings).catch(() => undefined);
   }, []);
-
-  // Update user ID on login/logout, and check whether this account is grandfathered in
-  useEffect(() => {
-    const handleUserChange = async () => {
-      setIsLoading(true);
-      try {
-        if (user?.id) {
-          await updatePurchasesUserId(user.id);
-          const userData = await getUserData(user.id);
-          setIsGrandfathered(userData?.subscription_exempt ?? false);
-        } else {
-          await resetPurchasesUser();
-          setIsGrandfathered(false);
-        }
-        await refreshSubscriptionStatus();
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    handleUserChange();
-  }, [user]);
 
   const refreshSubscriptionStatus = useCallback(async () => {
     try {
       const status = await checkSubscriptionStatus();
-      setSubscriptionInfo(status);
+      // 'unknown' means the check itself failed, which doesn't end anyone's subscription.
+      setSubscriptionInfo((prev) => (status.status === 'unknown' && prev.isSubscribed ? prev : status));
     } catch (error) {
       console.error('Error refreshing subscription status:', error);
     }
   }, []);
+
+  const userId = user?.id ?? null;
+  const checkedUserIdRef = useRef<string | null>(null);
+  /** The account `hasAccess` describes. Until it matches, we're still loading. */
+  const [accessKnownFor, setAccessKnownFor] = useState<string | null | undefined>(undefined);
+
+  /** Points purchases at this account and works out whether it has access. */
+  const checkAccess = useCallback(async () => {
+    if (checkedUserIdRef.current !== userId) {
+      checkedUserIdRef.current = userId;
+      setIsGrandfathered(false);
+      setSubscriptionInfo(NO_SUBSCRIPTION);
+    }
+    // Until purchases are set up, every account looks like it has no subscription.
+    await initRef.current;
+    try {
+      if (userId) {
+        await updatePurchasesUserId(userId);
+        const userData = await getUserData(userId);
+        if (checkedUserIdRef.current !== userId) return;
+        setIsGrandfathered(userData?.subscription_exempt ?? false);
+      } else {
+        await resetPurchasesUser();
+      }
+      setAccessCheckFailed(false);
+    } catch (error) {
+      console.error('Error checking access:', error);
+      if (checkedUserIdRef.current === userId) setAccessCheckFailed(true);
+    }
+    await refreshSubscriptionStatus();
+    if (checkedUserIdRef.current === userId) setAccessKnownFor(userId);
+  }, [userId, refreshSubscriptionStatus]);
+
+  // On login/logout
+  useEffect(() => {
+    void checkAccess();
+  }, [checkAccess]);
+
+  // Runs quietly: whatever is on screen stays put unless the answer changes.
+  useOnReconnect(() => {
+    void checkAccess();
+    if (!offerings) void getOfferings().then(setOfferings).catch(() => undefined);
+  });
 
   const handlePurchasePackage = async (pkg: PurchasesPackage) => {
     setIsLoading(true);
@@ -151,9 +171,10 @@ export const PurchasesProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       value={{
         offerings,
         subscriptionInfo,
-        isLoading,
+        isLoading: isLoading || accessKnownFor !== userId,
         isGrandfathered,
         hasAccess: subscriptionInfo.isSubscribed || isGrandfathered,
+        accessCheckFailed,
         purchasePackage: handlePurchasePackage,
         restorePurchases: handleRestorePurchases,
         refreshSubscriptionStatus,

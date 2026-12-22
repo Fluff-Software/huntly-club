@@ -32,6 +32,7 @@ import {
   ScavengerImage,
 } from "@/components/scavenger/ScavengerImage";
 import { useLayoutScale } from "@/hooks/useLayoutScale";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePlayer } from "@/contexts/PlayerContext";
 import {
@@ -128,6 +129,12 @@ export default function ScavengerActiveScreen() {
     return itemRows;
   }, [questId, profileId]);
 
+  // Only reopen a hunt that never loaded; one in progress carries on untouched.
+  const [openAttempt, setOpenAttempt] = useState(0);
+  useOnReconnect(() => {
+    if (!quest) setOpenAttempt((n) => n + 1);
+  });
+
   useEffect(() => {
     (async () => {
       if (!questId || !profileId) return;
@@ -174,7 +181,7 @@ export default function ScavengerActiveScreen() {
         setLoading(false);
       }
     })();
-  }, [questId, profileId, refresh, router]);
+  }, [questId, profileId, refresh, router, openAttempt]);
 
   const foundIds = useMemo(
     () => new Set(state?.found_items ?? []),

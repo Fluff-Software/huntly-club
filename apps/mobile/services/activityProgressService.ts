@@ -386,6 +386,29 @@ export const insertUserAchievementsForMission = async (
   }
 };
 
+/** Which of these user_activity_progress ids have already earned their mission points. */
+export const getMissionAchievementProgressIds = async (progressIds: number[]): Promise<Set<number>> => {
+  if (progressIds.length === 0) return new Set();
+  const { data, error } = await supabase
+    .from("user_achievements")
+    .select("source_id")
+    .eq("source", "mission")
+    .in("source_id", progressIds);
+  if (error) throw new Error(`Failed to check mission points: ${error.message}`);
+  return new Set((data ?? []).map((row: { source_id: number }) => row.source_id));
+};
+
+/** Which of these uploaded photos already have a user_activity_photos row. */
+export const getSavedActivityPhotoUrls = async (photoUrls: string[]): Promise<Set<string>> => {
+  if (photoUrls.length === 0) return new Set();
+  const { data, error } = await supabase
+    .from("user_activity_photos")
+    .select("photo_url")
+    .in("photo_url", photoUrls);
+  if (error) throw new Error(`Failed to check saved photos: ${error.message}`);
+  return new Set((data ?? []).map((row: { photo_url: string }) => row.photo_url));
+};
+
 export const TUTORIAL_ACHIEVEMENT_XP = 5;
 
 /**

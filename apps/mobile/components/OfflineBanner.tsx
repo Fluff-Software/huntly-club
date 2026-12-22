@@ -35,7 +35,10 @@ export function OfflineBanner() {
         { paddingTop: Math.max(insets.top, 8), paddingBottom: 8 },
         { opacity },
       ]}
-      pointerEvents={show ? "auto" : "none"}
+      // It sits over the header, so taps go through to the back button beneath.
+      pointerEvents="none"
+      accessibilityElementsHidden={!show}
+      importantForAccessibility={show ? "auto" : "no-hide-descendants"}
     >
       <View style={styles.content}>
         <Text style={styles.text}>You're offline</Text>

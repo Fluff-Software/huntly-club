@@ -89,7 +89,8 @@ export default function MissionsScreen() {
         missions={posters}
         completedIds={completedByAnyProfileActivityIds}
         loading={!loadedOnce}
-        error={error}
+        // Missions we already have beat an error screen when a refresh fails.
+        error={posters.length === 0 ? error : null}
         countdownLabel={countdownLabel}
         onOpen={(id) => pushWithReturn({ pathname: "/(tabs)/activity/mission", params: { id } })}
         onRefresh={refresh}

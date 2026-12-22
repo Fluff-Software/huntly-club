@@ -1,4 +1,5 @@
-import { supabase } from './supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase, SUPABASE_URL } from './supabase';
 import { User as SupabaseUser, Session as SupabaseSession, FunctionsHttpError } from '@supabase/supabase-js';
 
 /** Get the real error message from an Edge Function invoke error (so we don't just show "non-2xx status code"). */
@@ -127,6 +128,26 @@ export const getCurrentUser = async (): Promise<User | null> => {
     email: data.user.email,
     created_at: data.user.created_at,
   };
+};
+
+/**
+ * The session saved on this device, even if its access token has expired.
+ *
+ * supabase-js reports "no session" when an expired token can't be refreshed, which is
+ * what happens when a family opens the app without signal. It only deletes the saved
+ * session on a real sign-out (or when the server rejects it), so if one is still here
+ * the family is still signed in.
+ */
+export const getStoredSession = async (): Promise<SupabaseSession | null> => {
+  const key = SUPABASE_URL ? `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token` : null;
+  if (!key) return null;
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    const stored = raw ? (JSON.parse(raw) as SupabaseSession) : null;
+    return stored?.user?.id && stored.refresh_token ? stored : null;
+  } catch {
+    return null;
+  }
 };
 
 export const onAuthStateChange = (callback: (session: SupabaseSession | null) => void) => {

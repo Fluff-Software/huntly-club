@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePlayer } from "@/contexts/PlayerContext";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import {
   getRecentCompletedActivities,
   type RecentCompletedActivity,
@@ -165,6 +166,11 @@ export function ProfileDashboardProvider({
     pendingRefreshRef.current = true;
     await loadDashboard({ force: true });
   }, [loadDashboard]);
+
+  // Before anything has loaded there's nothing to bring up to date.
+  useOnReconnect(() => {
+    if (loadedKeyRef.current) void refresh();
+  });
 
   useEffect(() => {
     if (!user?.id) {

@@ -9,11 +9,13 @@ import { AppState, AppStateStatus } from "react-native";
 import { useRouter } from "expo-router";
 import {
   getCurrentUser,
+  getStoredSession,
   signIn,
   signUp,
   signOut,
   onAuthStateChange,
 } from "@/services/authService";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { supabase } from "@/services/supabase";
 import {
   updatePurchasesUserId,
@@ -70,36 +72,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     const fetchUser = async () => {
       try {
         const user = await getCurrentUser();
-        if (isMounted) {
+        // No user can mean signed out or just offline. The auth listener below always
+        // reports the saved session, so leave that decision (and `loading`) to it.
+        if (isMounted && user) {
           await updateUser(user);
+          if (isMounted) setLoading(false);
         }
       } catch (error) {
         console.error("Error fetching user:", error);
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
       }
     };
 
     fetchUser();
 
-    const { data: authListener } = onAuthStateChange((session) => {
-      if (isMounted) {
+    // Reading the stored session is async, so make sure an older event never lands
+    // on top of a newer one.
+    let latestEvent = 0;
+    const { data: authListener } = onAuthStateChange((reported) => {
+      const event = ++latestEvent;
+      const apply = (session: Session | null) => {
+        if (!isMounted || event !== latestEvent) return;
         setSession(session);
         setLoading(false);
-
-        if (session?.user) {
-          const userData = {
-            id: session.user.id,
-            email: session.user.email,
-            created_at: session.user.created_at,
-          };
-          updateUser(userData);
-        } else {
-          updateUser(null);
-        }
-      }
+        void updateUser(
+          session?.user
+            ? {
+                id: session.user.id,
+                email: session.user.email,
+                created_at: session.user.created_at,
+              }
+            : null
+        );
+      };
+      if (reported) apply(reported);
+      else void getStoredSession().then(apply);
     });
 
     return () => {
@@ -107,6 +113,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       authListener.subscription.unsubscribe();
     };
   }, [updateUser]);
+
+  // Refreshes an expired session straight away instead of waiting for the next tick.
+  useOnReconnect(() => {
+    void supabase.auth.getSession();
+  });
 
   const handleSignIn = useCallback(
     async (email: string, password: string) => {

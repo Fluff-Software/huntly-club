@@ -271,13 +271,21 @@ function fromRow(row: PlanRow): AdventurePlan {
 // The table is newer than the generated Supabase types, so it is queried untyped.
 const plans = () => (supabase as unknown as { from: (t: string) => any }).from("family_adventure_plans");
 
-export async function getAdventurePlan(userId: string): Promise<AdventurePlan | null> {
+/** The family's plan, or null if they haven't made one. Throws if it couldn't be loaded. */
+export async function fetchAdventurePlan(userId: string): Promise<AdventurePlan | null> {
   const { data, error } = await plans().select("*").eq("user_id", userId).maybeSingle();
-  if (error) {
-    console.warn("getAdventurePlan failed", error.message);
+  if (error) throw new Error(error.message);
+  return data ? fromRow(data as PlanRow) : null;
+}
+
+/** Like `fetchAdventurePlan`, for places where a failed load and no plan mean the same thing. */
+export async function getAdventurePlan(userId: string): Promise<AdventurePlan | null> {
+  try {
+    return await fetchAdventurePlan(userId);
+  } catch (e) {
+    console.warn("getAdventurePlan failed", e);
     return null;
   }
-  return data ? fromRow(data as PlanRow) : null;
 }
 
 export async function saveAdventurePlan(userId: string, draft: AdventurePlanDraft): Promise<AdventurePlan | null> {

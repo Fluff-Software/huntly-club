@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useNavigationReturn } from "@/contexts/NavigationReturnContext";
 import { StatusBar } from "expo-status-bar";
@@ -11,6 +11,8 @@ import { FKButton, FKLoading } from "@/components/fieldkit";
 import { FK, FONT, RADIUS, TYPE } from "@/constants/fieldKit";
 import { GUIDES } from "@/constants/guides";
 import { useTeamGuide } from "@/hooks/useTeamGuide";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
+import { MissionLoadError } from "@/components/mission/MissionLoadError";
 import { getActivityById, getActivityImageSource } from "@/services/packService";
 import { shortDuration } from "@/services/firstMissionService";
 import { usePlayer } from "@/contexts/PlayerContext";
@@ -70,7 +72,8 @@ export default function IntroScreen() {
       setActivity(data ?? null);
       if (!data) setError("Activity not found");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load activity");
+      console.error("Couldn't load mission", e);
+      setError("We couldn't load this mission. Check your signal and try again.");
     } finally {
       setLoading(false);
     }
@@ -79,6 +82,9 @@ export default function IntroScreen() {
   useEffect(() => {
     void loadActivity();
   }, [loadActivity]);
+  useOnReconnect(() => {
+    if (!activity) void loadActivity();
+  });
 
   useEffect(() => {
     const activityId = activity?.id ?? null;
@@ -102,13 +108,7 @@ export default function IntroScreen() {
 
   if (loading || !teamGuide) return <FKLoading />;
   if (error || !activity) {
-    return (
-      <SafeAreaView style={[styles.root, styles.center]}>
-        <StatusBar style="dark" />
-        <Text style={TYPE.body}>{error ?? "We couldn't find that mission."}</Text>
-        <FKButton label="Back to Missions" icon="arrow-back" onPress={() => router.replace("/(tabs)/missions")} style={{ marginTop: 20, alignSelf: "stretch" }} />
-      </SafeAreaView>
-    );
+    return <MissionLoadError message={error} onRetry={() => void loadActivity()} />;
   }
 
   const captainKey = (activity.intro_captain ?? null) as CaptainKey | null;

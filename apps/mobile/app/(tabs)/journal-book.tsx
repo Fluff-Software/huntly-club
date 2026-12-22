@@ -11,6 +11,7 @@ import { FK, TYPE } from "@/constants/fieldKit";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useUser } from "@/contexts/UserContext";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import {
   getJournalTimeline,
   preloadJournalTimelineCardImages,
@@ -78,6 +79,8 @@ export default function JournalBookScreen() {
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }, [loadTimeline])
   );
+
+  useOnReconnect(() => void loadTimeline());
 
   const handleEntryAdded = useCallback((newEntry: JournalEntry) => {
     const newItem: JournalTimelineItem = {

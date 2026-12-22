@@ -8,6 +8,7 @@ import React, {
   useMemo,
 } from "react";
 import { useAuth } from "./AuthContext";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { getProfiles, Profile } from "@/services/profileService";
 
 type PlayerContextType = {
@@ -107,6 +108,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       pendingRefreshRef.current = false;
     };
   }, [userId, fetchProfiles]);
+
+  useOnReconnect(() => void refreshProfiles());
 
   const contextValue = useMemo(
     () => ({

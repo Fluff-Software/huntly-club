@@ -1,18 +1,17 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { BackHandler, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, BackHandler, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { ThemedText } from "@/components/ThemedText";
 import { useLayoutScale } from "@/hooks/useLayoutScale";
 import { usePlayer } from "@/contexts/PlayerContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { useUser } from "@/contexts/UserContext";
 import { useActiveTrackingSession } from "@/hooks/useActiveTrackingSession";
+import { useSaveAdventure } from "@/hooks/useSaveAdventure";
 import { updateActiveTrackingSession } from "@/services/trackingSessionService";
-import { createWalkJournalEntry } from "@/services/journalService";
+import { choosePhotos, takePhoto } from "@/utils/pickPhotos";
+import { FKButton } from "@/components/fieldkit";
 
 const FOREST_DARK = "#2D4A35";
 const LIGHT_GREEN_BG = "#EEF5EE";
@@ -26,8 +25,6 @@ export default function WalkFinishScreen() {
   const { scaleW, isTablet } = useLayoutScale();
   const insets = useSafeAreaInsets();
   const { profiles } = usePlayer();
-  const { user } = useAuth();
-  const { teamId } = useUser();
 
   const { session: activeSession, loading: sessionLoading } = useActiveTrackingSession();
   const session = activeSession?.type === "walk" ? activeSession : null;
@@ -35,10 +32,14 @@ export default function WalkFinishScreen() {
     session?.selectedProfileIds ?? (profiles.length === 1 ? [profiles[0]!.id] : [])
   );
   const [photoUris, setPhotoUris] = useState<string[]>(session?.photoUris ?? []);
-  const [saving, setSaving] = useState(false);
+  const { save, saving, problem } = useSaveAdventure();
 
+  // Fill in once per adventure. Later updates (a reconnect refreshing the explorers, say)
+  // mustn't undo what they've picked here.
+  const filledForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!session) return;
+    if (!session || profiles.length === 0 || filledForRef.current === session.sessionId) return;
+    filledForRef.current = session.sessionId;
     setSelectedProfileIds(session.selectedProfileIds?.length ? session.selectedProfileIds : profiles.length === 1 ? [profiles[0]!.id] : []);
     setPhotoUris(session.photoUris ?? []);
   }, [session, profiles]);
@@ -54,27 +55,9 @@ export default function WalkFinishScreen() {
     setSelectedProfileIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.concat(id)));
   };
 
-  const takePhoto = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") return;
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8 });
-    if (!result.canceled && result.assets[0]?.uri) {
-      setPhotoUris((prev) => prev.concat(result.assets[0]!.uri));
-    }
-  };
-
-  const pickPhotos = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") return;
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsMultipleSelection: true,
-      quality: 0.8 });
-    if (!result.canceled && result.assets.length > 0) {
-      setPhotoUris((prev) => prev.concat(result.assets.map((a) => a.uri).filter(Boolean)));
-    }
+  const addPhotos = async (pick: () => Promise<string[]>) => {
+    const uris = await pick();
+    if (uris.length > 0) setPhotoUris((prev) => prev.concat(uris.filter((uri) => !prev.includes(uri))));
   };
 
   const removePhoto = (uri: string) => {
@@ -90,6 +73,43 @@ export default function WalkFinishScreen() {
     const dd = String(d.getDate()).padStart(2, "0");
     return `${yyyy}-${mm}-${dd}`;
   }, [session?.endedAt]);
+
+  const goToSummary = () => router.replace("/(tabs)/activity/walk-summary");
+
+  const handleSave = async (options?: { skipFailedPhotos?: boolean }) => {
+    await updateActiveTrackingSession({ selectedProfileIds, photoUris });
+    if (!session) {
+      goToSummary();
+      return;
+    }
+    const saved = await save(
+      {
+        type: "walk",
+        profileId: selectedProfileIds[0]!,
+        entryDate,
+        startedAt: session.startedAt,
+        endedAt: session.endedAt ?? new Date().toISOString(),
+        steps: session.steps,
+        distanceMeters: session.distanceMeters,
+        route: session.route,
+        selectedProfiles: selectedProfileIds.map((id) => {
+          const p = profiles.find((x) => x.id === id);
+          return { id, nickname: (p?.nickname || p?.name || "Explorer").trim() };
+        }),
+        photoLocalUris: photoUris,
+      },
+      options
+    );
+    if (saved) goToSummary();
+  };
+
+  // Somewhere with no signal at all, they still need a way off this screen.
+  const confirmLeaveUnsaved = () => {
+    Alert.alert("Leave without saving?", "This walk won't be added to your journal.", [
+      { text: "Stay here", style: "cancel" },
+      { text: "Leave", style: "destructive", onPress: goToSummary },
+    ]);
+  };
 
   const styles = useMemo(
     () =>
@@ -264,11 +284,11 @@ export default function WalkFinishScreen() {
           </ThemedText>
 
           <View style={styles.photoRow}>
-            <Pressable style={styles.photoBtn} onPress={takePhoto}>
+            <Pressable style={styles.photoBtn} onPress={() => void addPhotos(takePhoto)}>
               <MaterialIcons name="camera-alt" size={scaleW(18)} color="#1A2E1E" />
               <ThemedText style={styles.photoBtnText}>Camera</ThemedText>
             </Pressable>
-            <Pressable style={styles.photoBtn} onPress={pickPhotos}>
+            <Pressable style={styles.photoBtn} onPress={() => void addPhotos(choosePhotos)}>
               <MaterialIcons name="photo-library" size={scaleW(18)} color="#1A2E1E" />
               <ThemedText style={styles.photoBtnText}>Gallery</ThemedText>
             </Pressable>
@@ -290,45 +310,26 @@ export default function WalkFinishScreen() {
 
         <View style={styles.footer} pointerEvents="box-none">
           <ThemedText style={styles.footerHint}>
-            {sessionLoading ? "Restoring your walk..." : canContinue ? "Nice — let’s save your summary." : "Pick at least one explorer to continue."}
+            {problem ? problem.message : sessionLoading ? "Restoring your walk..." : saving ? "Saving your walk…" : canContinue ? "Nice — let’s save your summary." : "Pick at least one explorer to continue."}
           </ThemedText>
           <Pressable
             style={styles.primaryButton}
             disabled={!canContinue}
-            onPress={async () => {
-              if (!session || !user?.id || teamId == null) {
-                await updateActiveTrackingSession({ selectedProfileIds, photoUris });
-                router.replace("/(tabs)/activity/walk-summary");
-                return;
-              }
-              setSaving(true);
-              try {
-                await updateActiveTrackingSession({ selectedProfileIds, photoUris });
-                await createWalkJournalEntry({
-                  userId: user.id,
-                  teamId,
-                  profileId: selectedProfileIds[0]!,
-                  entryDate,
-                  startedAt: session.startedAt,
-                  endedAt: session.endedAt ?? new Date().toISOString(),
-                  steps: session.steps,
-                  distanceMeters: session.distanceMeters,
-                  route: session.route,
-                  selectedProfiles: selectedProfileIds.map((id) => {
-                    const p = profiles.find((x) => x.id === id);
-                    return { id, nickname: (p?.nickname || p?.name || "Explorer").trim() };
-                  }),
-                  photoLocalUris: photoUris });
-              } finally {
-                setSaving(false);
-                router.replace("/(tabs)/activity/walk-summary");
-              }
-            }}
+            onPress={() => void handleSave()}
           >
             <ThemedText type="heading" style={styles.primaryButtonText}>
-              {saving ? "Saving…" : "Continue"}
+              {saving ? "Saving…" : problem ? "Try again" : "Continue"}
             </ThemedText>
           </Pressable>
+          {problem?.kind === "photos" ? (
+            <FKButton
+              label="Save without the missing photos"
+              variant="link"
+              onPress={() => void handleSave({ skipFailedPhotos: true })}
+            />
+          ) : problem || profiles.length === 0 ? (
+            <FKButton label="Leave without saving" variant="link" onPress={confirmLeaveUnsaved} />
+          ) : null}
         </View>
       </View>
     </SafeAreaView>

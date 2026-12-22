@@ -8,6 +8,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { FKButton, FKLoading } from "@/components/fieldkit";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
+import { MissionLoadError } from "@/components/mission/MissionLoadError";
 import { FK, FONT, RADIUS } from "@/constants/fieldKit";
 import { getActivityById, getActivityImageSource } from "@/services/packService";
 import type { Activity, MissionStep } from "@/types/activity";
@@ -46,7 +48,8 @@ export default function StepsScreen() {
       setActivity(data ?? null);
       if (!data) setError("Activity not found");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load activity");
+      console.error("Couldn't load mission", e);
+      setError("We couldn't load this mission. Check your signal and try again.");
       setActivity(null);
     } finally {
       setLoading(false);
@@ -56,6 +59,9 @@ export default function StepsScreen() {
   useEffect(() => {
     void loadActivity();
   }, [loadActivity]);
+  useOnReconnect(() => {
+    if (!activity) void loadActivity();
+  });
 
   const handleBack = () => {
     if (!activity?.id) return;
@@ -86,11 +92,11 @@ export default function StepsScreen() {
   if (loading) return <FKLoading dark />;
   if (error || !activity || !currentStep) {
     return (
-      <SafeAreaView style={[styles.root, styles.center]}>
-        <StatusBar style="light" />
-        <Text style={styles.error}>{error ?? "This mission has no steps yet."}</Text>
-        <FKButton onDark label="Back to Missions" icon="arrow-back" onPress={() => router.replace("/(tabs)/missions")} style={{ marginTop: 20, alignSelf: "stretch" }} />
-      </SafeAreaView>
+      <MissionLoadError
+        message={error ?? (activity ? "This mission has no steps yet." : null)}
+        onRetry={() => void loadActivity()}
+        dark
+      />
     );
   }
 

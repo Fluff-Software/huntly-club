@@ -18,6 +18,7 @@ import { useFirstSeason } from "@/hooks/useFirstSeason";
 import { useCurrentChapter } from "@/hooks/useCurrentChapter";
 import { useAllChapters } from "@/hooks/useAllChapters";
 import { useTutorialActive } from "@/hooks/useTutorialActive";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import { useRefreshWhenTutorialEnds } from "@/hooks/useRefreshWhenTutorialEnds";
 import { useRouter, useFocusEffect } from "expo-router";
 
@@ -60,6 +61,7 @@ export default function StoryScreen() {
   );
 
   useRefreshWhenTutorialEnds(refreshStoryData);
+  useOnReconnect(refreshStoryData);
 
   const loading = seasonLoading || currentChapterLoading || chaptersLoading;
   const error = seasonError ?? chapterError ?? chaptersError;

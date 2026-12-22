@@ -4,9 +4,11 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useAuth } from "./AuthContext";
+import { useOnReconnect } from "@/hooks/useOnReconnect";
 import {
   getTeamById,
   getProfiles,
@@ -35,6 +37,8 @@ type UserContextType = {
   team: Team | null;
   teamId: number | null;
   loading: boolean;
+  /** The last load failed (usually no signal), so `team` may be missing rather than unset. */
+  loadFailed: boolean;
   /** Days since auth user account was created (matches parents summary). */
   daysPlayed: number;
   /** Total XP across all of the user's profiles (matches parents summary). */
@@ -61,6 +65,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
   const [userData, setUserData] = useState<UserData | null>(null);
   const [team, setTeam] = useState<Team | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** Whose data `userData` and `team` hold, so a failed refresh never shows another account's. */
+  const loadedForRef = useRef<string | null>(null);
   const [pointsEarned, setPointsEarned] = useState<number>(0);
 
   const daysPlayed =
@@ -77,8 +84,10 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
   const loadUserAndTeam = useCallback(
     async (userId: string | null) => {
       if (!userId) {
+        loadedForRef.current = null;
         setUserData(null);
         setTeam(null);
+        setLoadFailed(false);
         setLoading(false);
         return;
       }
@@ -86,23 +95,18 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
       setLoading(true);
       try {
         const data = await getUserData(userId);
-        if (!data) {
-          setUserData(null);
-          setTeam(null);
-          return;
-        }
+        if (loadedForRef.current !== userId || data?.team == null) setTeam(null);
+        loadedForRef.current = userId;
         setUserData(data);
-
-        if (data.team != null) {
-          const teamResult = await getTeamById(data.team);
-          setTeam(teamResult);
-        } else {
-          setTeam(null);
-        }
+        if (data?.team != null) setTeam(await getTeamById(data.team));
+        setLoadFailed(false);
       } catch (err) {
         console.error("Error loading user/team data in UserContext:", err);
-        setUserData(null);
-        setTeam(null);
+        if (loadedForRef.current !== userId) {
+          setUserData(null);
+          setTeam(null);
+        }
+        setLoadFailed(true);
       } finally {
         setLoading(false);
       }
@@ -121,7 +125,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
       const total = await getTotalXpForProfileIds(profileIds);
       setPointsEarned(total);
     } catch {
-      setPointsEarned(0);
+      // Keep the last total; it catches up on the next refresh.
     }
   }, []);
 
@@ -137,6 +141,8 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
     await loadUserAndTeam(user?.id ?? null);
     if (user?.id) void loadPointsEarned(user.id);
   }, [loadUserAndTeam, user?.id, loadPointsEarned]);
+
+  useOnReconnect(() => void refreshUserData());
 
   const updateWeeklyEmail = useCallback(
     async (enabled: boolean) => {
@@ -191,6 +197,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
       team,
       teamId: userData?.team ?? team?.id ?? null,
       loading,
+      loadFailed,
       daysPlayed,
       pointsEarned,
       refreshUserData,
@@ -204,6 +211,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
       userData,
       team,
       loading,
+      loadFailed,
       daysPlayed,
       pointsEarned,
       refreshUserData,

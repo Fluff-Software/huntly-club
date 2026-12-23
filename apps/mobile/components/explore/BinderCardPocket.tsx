@@ -2,8 +2,9 @@
  * Binder pocket: the full card face scaled to fit a soft paper-coloured slot.
  * On tap the card lifts out of its pocket before the detail view opens.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   Easing,
   runOnJS,
@@ -12,16 +13,25 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { ExploreCardArt } from "@/components/explore/ExploreCardArt";
-import { EXPLORE_CARD_ART_ASPECT } from "@/constants/exploreBinder";
+import { EXPLORE_CARD_ART_ASPECT, EXPLORE_CARD_DESIGN_WIDTH } from "@/constants/exploreBinder";
 import { FK, FONT } from "@/constants/fieldKit";
 import {
   binderPocketAccessibilityLabel,
   type BinderCardEntry,
 } from "@/utils/exploreBinder";
 
-/** Layout at full face size, then scaled down into the pocket. */
-const CARD_DESIGN_WIDTH = 280;
-const CARD_DESIGN_HEIGHT = CARD_DESIGN_WIDTH / EXPLORE_CARD_ART_ASPECT;
+/** Laid out at full face size, then scaled down into the pocket. */
+const CARD_DESIGN_HEIGHT = EXPLORE_CARD_DESIGN_WIDTH / EXPLORE_CARD_ART_ASPECT;
+
+/** Clear sleeve over the card: one soft diagonal reflection. */
+const SLEEVE_SHEEN = [
+  "rgba(255,255,255,0.26)",
+  "rgba(255,255,255,0.05)",
+  "rgba(255,255,255,0)",
+  "rgba(255,255,255,0.14)",
+  "rgba(255,255,255,0)",
+] as const;
+const SLEEVE_STOPS = [0, 0.3, 0.52, 0.6, 0.72] as const;
 
 const PULL_TRAVEL = 18;
 const POCKET_PAD = 3;
@@ -38,15 +48,18 @@ export function fitBinderCardSize(maxW: number, maxH: number): { w: number; h: n
   return { w, h };
 }
 
+export type CardRect = { x: number; y: number; width: number; height: number };
+
 type Props = {
   card: BinderCardEntry | null;
   /** Precomputed fit size from the page grid (avoids flex/onLayout collapse). */
   width: number;
   height: number;
   highlighted?: boolean;
-  /** Keep elevated while detail is open; do not drive the open animation. */
+  /** The card is out in the detail view: leave its pocket empty. */
   isPulled?: boolean;
-  onPress: () => void;
+  /** `from` is where the card is on screen, so the detail view can lift it from there. */
+  onPress: (from: CardRect | null) => void;
 };
 
 export function BinderCardPocket({
@@ -60,6 +73,7 @@ export function BinderCardPocket({
   const pull = useSharedValue(isPulled ? 1 : 0);
   const [pressed, setPressed] = useState(false);
   const busy = useSharedValue(false);
+  const cardRef = useRef<View>(null);
 
   // Retract when detail closes; snap up only for external pulls (e.g. highlight deep-link).
   useEffect(() => {
@@ -90,7 +104,7 @@ export function BinderCardPocket({
 
   const innerW = Math.max(0, width - POCKET_PAD * 2);
   const innerH = Math.max(0, height - POCKET_PAD * 2);
-  const scale = innerW > 0 ? innerW / CARD_DESIGN_WIDTH : 0;
+  const scale = innerW > 0 ? innerW / EXPLORE_CARD_DESIGN_WIDTH : 0;
 
   if (width <= 0 || height <= 0) {
     return <View style={styles.pocket} />;
@@ -114,15 +128,19 @@ export function BinderCardPocket({
 
   function finishOpen() {
     busy.value = false;
-    onPress();
+    const node = cardRef.current;
+    if (!node) {
+      onPress(null);
+      return;
+    }
+    node.measureInWindow((x, y, w, h) => {
+      onPress(w > 0 && h > 0 ? { x, y, width: w, height: h } : null);
+    });
   }
 
   function handlePress() {
     if (busy.value) return;
-    if (isPulled) {
-      onPress();
-      return;
-    }
+    if (isPulled) return;
     busy.value = true;
     pull.value = withTiming(
       1,
@@ -153,7 +171,16 @@ export function BinderCardPocket({
     >
       <View style={[styles.well, highlighted && styles.highlighted, { width, height }]}>
         <Animated.View style={[styles.pullWrap, { width: innerW, height: innerH }, cardStyle]}>
-          <View style={[styles.artWrap, !collected && styles.artWrapLocked, { width: innerW, height: innerH }]}>
+          <View
+            ref={cardRef}
+            collapsable={false}
+            style={[
+              styles.artWrap,
+              !collected && styles.artWrapLocked,
+              { width: innerW, height: innerH },
+              isPulled && collected ? styles.out : null,
+            ]}
+          >
             {!collected ? (
               // Not found yet: a quiet placeholder, so the page reads as "what's left to find"
               // rather than a wall of dark locked cards.
@@ -171,7 +198,7 @@ export function BinderCardPocket({
                 style={[
                   styles.scaledCard,
                   {
-                    left: (innerW - CARD_DESIGN_WIDTH) / 2,
+                    left: (innerW - EXPLORE_CARD_DESIGN_WIDTH) / 2,
                     top: (innerH - CARD_DESIGN_HEIGHT) / 2,
                     transform: [{ scale }],
                   },
@@ -183,15 +210,23 @@ export function BinderCardPocket({
                   name={card.name}
                   rarity={card.rarity}
                   description={card.description}
-                  category={card.category}
-                  habitatWeights={card.habitatWeights}
                   count={card.count}
                   firstCollectedAt={card.firstCollectedAt}
-                  lastCollectedAt={card.lastCollectedAt}
                   collectedBy={card.collectedBy}
                   collected={collected}
                 />
               </View>
+            ) : null}
+
+            {collected ? (
+              <LinearGradient
+                colors={SLEEVE_SHEEN}
+                locations={SLEEVE_STOPS}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0.8 }}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
             ) : null}
 
             {showCount ? (
@@ -239,12 +274,13 @@ const styles = StyleSheet.create({
     backgroundColor: FK.forest,
   },
   artWrapLocked: { backgroundColor: "#D6DDCC" },
+  out: { opacity: 0 },
   locked: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
   lockedMark: { fontFamily: FONT.display, fontSize: 34, color: "#A7B39C" },
   rarityDot: { width: 8, height: 8, borderRadius: 4, opacity: 0.7 },
   scaledCard: {
     position: "absolute",
-    width: CARD_DESIGN_WIDTH,
+    width: EXPLORE_CARD_DESIGN_WIDTH,
     height: CARD_DESIGN_HEIGHT,
   },
   dupBadge: {

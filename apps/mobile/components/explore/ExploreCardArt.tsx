@@ -1,6 +1,7 @@
 /**
- * Explore trading-card face — Yu-Gi-Oh-style layout on the textured card bg:
- * outer frame → name → rarity → art window → description + found footer.
+ * Flat Explore card face for the binder grid: name, rarity, art window, then
+ * description and found footer. components/explore/lit/cardFace.ts draws the
+ * same layout for the lit card, so change the two together.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -12,41 +13,21 @@ import {
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
-import { EXPLORE_RARITY_COLORS } from "@/constants/exploreBinder";
-import { formatRarityLabel } from "@/utils/exploreBinder";
-import { ExploreCardShineSweep } from "@/components/explore/ExploreCardShine";
+import {
+  EXPLORE_CARD_BG,
+  EXPLORE_CARD_BG_BY_RARITY,
+  EXPLORE_CARD_ART_ASPECT,
+  EXPLORE_CARD_DESIGN_WIDTH,
+  EXPLORE_CARD_INK,
+  EXPLORE_RARITY_COLORS,
+} from "@/constants/exploreBinder";
+import { FK } from "@/constants/fieldKit";
+import { exploreCardFaceText } from "@/utils/exploreCardFace";
 
 /** Retries before an image load gives up and shows "Artwork coming soon". */
 const MAX_IMAGE_RETRIES = 2;
 const IMAGE_RETRY_DELAY_MS = 700;
 
-/** Locked / undiscovered cards always use this, regardless of rarity. */
-const CARD_BG = require("@/assets/images/explore-card-bg.png");
-const CARD_BG_COMMON = require("@/assets/images/explore-card-bg-common.png");
-const CARD_BG_UNCOMMON = require("@/assets/images/explore-card-bg-uncommon.png");
-const CARD_BG_RARE = require("@/assets/images/explore-card-bg-rare.png");
-const CARD_BG_VERY_RARE = require("@/assets/images/explore-card-bg-very-rare.png");
-const CARD_BG_HALLOWEEN = require("@/assets/images/explore-card-bg-halloween.png");
-const CARD_BG_CHRISTMAS = require("@/assets/images/explore-card-bg-christmas.png");
-const CARD_BG_BY_RARITY: Record<string, unknown> = {
-  common: CARD_BG_COMMON,
-  uncommon: CARD_BG_UNCOMMON,
-  rare: CARD_BG_RARE,
-  very_rare: CARD_BG_VERY_RARE,
-  halloween: CARD_BG_HALLOWEEN,
-  christmas: CARD_BG_CHRISTMAS,
-};
-
-const INK = "#1A2A1C";
-const FRAME_EDGE = "#1A2E20";
-const BEVEL_LIGHT = "#D2E2C8";
-const BEVEL_MID = "#7E9678";
-const BEVEL_DARK = "#33483A";
-/** Translucent mint so the textured green bg stays visible. */
-const PANEL_FILL = "rgba(228, 242, 215, 0.72)";
-/** Slightly more opaque than PANEL_FILL for stronger contrast behind body text. */
-const PANEL_FILL_DESC = "rgba(228, 242, 215, 0.85)";
-const PANEL_BORDER = "rgba(50, 90, 55, 0.4)";
 const PANEL_FILL_LOCKED = "rgba(18, 28, 22, 0.78)";
 const PANEL_BORDER_LOCKED = "rgba(255,255,255,0.16)";
 
@@ -55,37 +36,25 @@ type Props = {
   name: string;
   rarity: string;
   description?: string;
-  category?: string;
-  habitatWeights?: Record<string, number>;
   count?: number;
   firstCollectedAt?: string | null;
-  lastCollectedAt?: string | null;
   /** Household players who own this card (All-players binder only). */
   collectedBy?: string[];
   /** When true, never show a lock — card is owned / unlocked. */
   collected: boolean;
   compact?: boolean;
-  /** Foil shine sweep for rare / very_rare — popup detail view only, not the binder grid. */
-  enableShine?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-function formatFoundDate(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString();
-}
-
-function formatCollectedBy(names: string[]): string {
-  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
-  if (unique.length === 0) return "";
-  if (unique.length === 1) return unique[0]!;
-  if (unique.length === 2) return `${unique[0]} & ${unique[1]}`;
-  if (unique.length === 3) return `${unique[0]}, ${unique[1]} & ${unique[2]}`;
-  const shown = unique.slice(0, 3);
-  const remaining = unique.length - 3;
-  return `${shown.join(", ")} + ${remaining} more`;
+/** The card at any size with its proportions kept, for when the lit one isn't available. */
+export function ExploreCardArtScaled({ width, ...card }: Props & { width: number }) {
+  return (
+    <View style={{ width, height: width / EXPLORE_CARD_ART_ASPECT }}>
+      <View style={[styles.fullSize, { transform: [{ scale: width / EXPLORE_CARD_DESIGN_WIDTH }] }]}>
+        <ExploreCardArt {...card} />
+      </View>
+    </View>
+  );
 }
 
 export function ExploreCardArt({
@@ -95,11 +64,9 @@ export function ExploreCardArt({
   description = "",
   count = 0,
   firstCollectedAt = null,
-  lastCollectedAt: _lastCollectedAt = null,
   collectedBy = [],
   collected,
   compact = false,
-  enableShine = false,
   style,
 }: Props) {
   const [failed, setFailed] = useState(false);
@@ -108,22 +75,16 @@ export function ExploreCardArt({
   const retryCountRef = useRef(0);
   const showCatalogueImage = Boolean(imageUrl?.startsWith("http")) && !failed;
   const rarityColor = EXPLORE_RARITY_COLORS[rarity] ?? "#3B82F6";
-  const shineIntensity =
-    rarity === "very_rare" ? "very_rare" : rarity === "rare" ? "rare" : null;
-  const showShine = collected && enableShine && shineIntensity != null;
-  const cardBg = collected ? (CARD_BG_BY_RARITY[rarity] ?? CARD_BG) : CARD_BG;
-  const displayName = collected ? name.toUpperCase() : "?????";
-  const rarityLabel = collected ? formatRarityLabel(rarity).toUpperCase() : "UNKNOWN";
-  const bodyText = collected
-    ? description.trim() || "A discovery from your Explore adventures."
-    : "Not discovered yet. Keep exploring to find this card.";
-  const firstFound = formatFoundDate(firstCollectedAt);
-  const copiesLabel =
-    collected && count > 0 ? (count === 1 ? "1 copy" : `${count} copies`) : null;
-  const collectedByLabel =
-    collected && collectedBy.length > 0
-      ? `Collected by ${formatCollectedBy(collectedBy)}`
-      : null;
+  const cardBg = collected ? (EXPLORE_CARD_BG_BY_RARITY[rarity] ?? EXPLORE_CARD_BG) : EXPLORE_CARD_BG;
+  const words = exploreCardFaceText({
+    name,
+    rarity,
+    description,
+    count,
+    firstCollectedAt,
+    collectedBy,
+    collected,
+  });
 
   useEffect(() => {
     setFailed(false);
@@ -181,12 +142,12 @@ export function ExploreCardArt({
         >
           <ThemedText
             type="heading"
-            lightColor={collected ? INK : "rgba(235,240,230,0.9)"}
-            darkColor={collected ? INK : "rgba(235,240,230,0.9)"}
+            lightColor={collected ? EXPLORE_CARD_INK.text : "rgba(235,240,230,0.9)"}
+            darkColor={collected ? EXPLORE_CARD_INK.text : "rgba(235,240,230,0.9)"}
             numberOfLines={1}
             style={[styles.name, compact && styles.nameCompact]}
           >
-            {displayName}
+            {words.name}
           </ThemedText>
         </View>
 
@@ -206,7 +167,7 @@ export function ExploreCardArt({
               numberOfLines={1}
               style={[styles.rarityText, compact && styles.rarityTextCompact]}
             >
-              {rarityLabel}
+              {words.rarity}
             </ThemedText>
           </View>
         </View>
@@ -256,46 +217,46 @@ export function ExploreCardArt({
           ]}
         >
           <ThemedText
-            lightColor={collected ? "#243028" : "rgba(210,220,210,0.75)"}
-            darkColor={collected ? "#243028" : "rgba(210,220,210,0.75)"}
+            lightColor={collected ? EXPLORE_CARD_INK.text : "rgba(210,220,210,0.75)"}
+            darkColor={collected ? EXPLORE_CARD_INK.text : "rgba(210,220,210,0.75)"}
             numberOfLines={compact ? 3 : 5}
             style={[styles.description, compact && styles.descriptionCompact]}
           >
-            {bodyText}
+            {words.body}
           </ThemedText>
 
           {collected ? (
             <>
               <View style={[styles.descRule, compact && styles.descRuleCompact]} />
-              {collectedByLabel ? (
+              {words.collectedBy ? (
                 <ThemedText
-                  lightColor={INK}
-                  darkColor={INK}
+                  lightColor={EXPLORE_CARD_INK.text}
+                  darkColor={EXPLORE_CARD_INK.text}
                   numberOfLines={compact ? 1 : 2}
                   style={[styles.collectedBy, compact && styles.collectedByCompact]}
                 >
-                  {collectedByLabel}
+                  {words.collectedBy}
                 </ThemedText>
               ) : null}
               <View style={styles.footerStats}>
-                {copiesLabel ? (
+                {words.copies ? (
                   <ThemedText
-                    lightColor={INK}
-                    darkColor={INK}
+                    lightColor={EXPLORE_CARD_INK.text}
+                    darkColor={EXPLORE_CARD_INK.text}
                     style={[styles.footerLeft, compact && styles.footerLeftCompact]}
                   >
-                    {copiesLabel.toUpperCase()}
+                    {words.copies}
                   </ThemedText>
                 ) : (
                   <View />
                 )}
-                {firstFound ? (
+                {words.found ? (
                   <ThemedText
-                    lightColor={INK}
-                    darkColor={INK}
+                    lightColor={EXPLORE_CARD_INK.text}
+                    darkColor={EXPLORE_CARD_INK.text}
                     style={[styles.footerRight, compact && styles.footerRightCompact]}
                   >
-                    FOUND {firstFound}
+                    {words.found}
                   </ThemedText>
                 ) : null}
               </View>
@@ -304,12 +265,19 @@ export function ExploreCardArt({
         </View>
       </View>
 
-      {showShine ? <ExploreCardShineSweep intensity={shineIntensity!} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  fullSize: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: EXPLORE_CARD_DESIGN_WIDTH,
+    height: EXPLORE_CARD_DESIGN_WIDTH / EXPLORE_CARD_ART_ASPECT,
+    transformOrigin: "top left",
+  },
   frame: {
     width: "100%",
     height: "100%",
@@ -336,7 +304,7 @@ const styles = StyleSheet.create({
   outerStroke: {
     ...StyleSheet.absoluteFillObject,
     borderWidth: 2,
-    borderColor: FRAME_EDGE,
+    borderColor: FK.forest,
     borderRadius: 14,
   },
   innerPad: {
@@ -357,9 +325,9 @@ const styles = StyleSheet.create({
   nameBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: PANEL_FILL,
+    backgroundColor: EXPLORE_CARD_INK.panel,
     borderWidth: 1.5,
-    borderColor: PANEL_BORDER,
+    borderColor: EXPLORE_CARD_INK.panelEdge,
     borderRadius: 10,
     paddingHorizontal: 11,
     paddingVertical: 7,
@@ -431,9 +399,9 @@ const styles = StyleSheet.create({
     maxHeight: "100%",
     aspectRatio: 1,
     alignSelf: "center",
-    backgroundColor: BEVEL_LIGHT,
+    backgroundColor: EXPLORE_CARD_INK.frame,
     borderWidth: 1,
-    borderColor: BEVEL_DARK,
+    borderColor: EXPLORE_CARD_INK.frameInner,
     borderRadius: 12,
     padding: 3,
   },
@@ -444,13 +412,13 @@ const styles = StyleSheet.create({
   },
   artBevelMid: {
     flex: 1,
-    backgroundColor: BEVEL_MID,
+    backgroundColor: EXPLORE_CARD_INK.frameEdge,
     borderRadius: 9,
     borderWidth: 1,
-    borderTopColor: BEVEL_LIGHT,
-    borderLeftColor: BEVEL_LIGHT,
-    borderRightColor: BEVEL_DARK,
-    borderBottomColor: BEVEL_DARK,
+    borderTopColor: EXPLORE_CARD_INK.frame,
+    borderLeftColor: EXPLORE_CARD_INK.frame,
+    borderRightColor: EXPLORE_CARD_INK.frameInner,
+    borderBottomColor: EXPLORE_CARD_INK.frameInner,
     padding: 2,
     overflow: "hidden",
   },
@@ -461,7 +429,7 @@ const styles = StyleSheet.create({
   artWindow: {
     flex: 1,
     overflow: "hidden",
-    backgroundColor: "#1A2420",
+    backgroundColor: FK.ink,
     borderRadius: 7,
     borderWidth: 1,
     borderColor: "#0A0E0C",
@@ -480,7 +448,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: "rgba(180, 210, 150, 0.28)",
+    backgroundColor: FK.moss,
   },
   placeholderLocked: {
     backgroundColor: "rgba(0,0,0,0.45)",
@@ -492,9 +460,9 @@ const styles = StyleSheet.create({
   descBox: {
     flexGrow: 0,
     flexShrink: 0,
-    backgroundColor: PANEL_FILL_DESC,
+    backgroundColor: EXPLORE_CARD_INK.panel,
     borderWidth: 1.5,
-    borderColor: PANEL_BORDER,
+    borderColor: EXPLORE_CARD_INK.panelEdge,
     borderRadius: 12,
     paddingHorizontal: 11,
     paddingTop: 8,
@@ -524,7 +492,7 @@ const styles = StyleSheet.create({
   },
   descRule: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: PANEL_BORDER,
+    backgroundColor: EXPLORE_CARD_INK.panelEdge,
     marginTop: 2,
     opacity: 0.8,
   },

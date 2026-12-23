@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import type { ContentStatus } from "@/components/StatusPill";
 import { StatusPill } from "@/components/StatusPill";
+import { NeededItemsField } from "@/components/NeededItemsField";
 import { saveMissionFields } from "../actions";
 
 function SaveButton() {
@@ -25,6 +26,7 @@ type Props = {
   chapterId: number;
   initialMissionType: "outdoor" | "indoor" | "hybrid" | null;
   initialSafetyNotes: string;
+  initialNeededItems: string[];
   initialDescription: string;
   initialEstimatedDuration: string;
   initialContentStatus: ContentStatus;
@@ -36,6 +38,7 @@ export function MissionEditorFields({
   chapterId,
   initialMissionType,
   initialSafetyNotes,
+  initialNeededItems,
   initialDescription,
   initialEstimatedDuration,
   initialContentStatus,
@@ -122,6 +125,8 @@ export function MissionEditorFields({
           className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm text-stone-900 placeholder-stone-400 focus:border-huntly-sage focus:outline-none focus:ring-2 focus:ring-huntly-sage/20"
         />
       </div>
+
+      <NeededItemsField initialItems={initialNeededItems} />
 
       <div className="flex items-center gap-3 border-t border-stone-100 pt-4">
         <SaveButton />

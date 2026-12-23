@@ -37,6 +37,12 @@ export async function deleteActivity(id: number): Promise<void> {
   redirect("/activities");
 }
 
+function parseNeededItems(formData: FormData): string[] {
+  return (formData.getAll("needed_item") as string[])
+    .map((s) => s?.trim() ?? "")
+    .filter((s) => s !== "");
+}
+
 export async function createActivity(
   _prev: ActivityFormState,
   formData: FormData
@@ -71,6 +77,7 @@ export async function createActivity(
   const debriefQuestion2 = (formData.get("debrief_question_2") as string)?.trim() || null;
   const missionType = (formData.get("mission_type") as string)?.trim() || null;
   const safetyNotes = (formData.get("safety_notes") as string)?.trim() || null;
+  const emailNeededItems = parseNeededItems(formData);
 
   const prepTitles = (formData.getAll("prep_title") as string[]).map((s) => s?.trim() ?? "");
   const prepDescriptions = (formData.getAll("prep_description") as string[]).map((s) => s?.trim() ?? "");
@@ -121,6 +128,7 @@ export async function createActivity(
       debrief_question_2: debriefQuestion2,
       mission_type: missionType,
       safety_notes: safetyNotes,
+      email_needed_items: emailNeededItems,
     });
 
     if (error) return { error: error.message };
@@ -169,6 +177,7 @@ export async function updateActivity(
   const debriefQuestion2 = (formData.get("debrief_question_2") as string)?.trim() || null;
   const missionType = (formData.get("mission_type") as string)?.trim() || null;
   const safetyNotes = (formData.get("safety_notes") as string)?.trim() || null;
+  const emailNeededItems = parseNeededItems(formData);
 
   const prepTitles = (formData.getAll("prep_title") as string[]).map((s) => s?.trim() ?? "");
   const prepDescriptions = (formData.getAll("prep_description") as string[]).map((s) => s?.trim() ?? "");
@@ -219,6 +228,7 @@ export async function updateActivity(
         debrief_question_2: debriefQuestion2,
         mission_type: missionType,
         safety_notes: safetyNotes,
+        email_needed_items: emailNeededItems,
         release_date: releaseDate,
         content_status: contentStatus,
       })

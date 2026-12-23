@@ -1,5 +1,6 @@
 "use client";
 
+import { NeededItemsField } from "@/components/NeededItemsField";
 import Image from "next/image";
 import { useActionState, useState, useRef, useEffect } from "react";
 import { useFormStatus } from "react-dom";
@@ -48,6 +49,7 @@ type ActivityFormProps = {
     estimated_duration?: string | null;
     optional_items?: string | null;
     preparation_message?: string | null;
+    email_needed_items?: string[] | null;
     reminder_message?: string | null;
     prep_checklist?: PrepItem[] | null;
     steps?: StepItem[] | null;
@@ -434,6 +436,9 @@ export function ActivityForm({ action, categoriesList, initial }: ActivityFormPr
               defaultValue={initial?.preparation_message ?? ""}
               className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-huntly-sage focus:outline-none focus:ring-1 focus:ring-huntly-sage"
             />
+          </div>
+          <div className="sm:col-span-2">
+            <NeededItemsField initialItems={initial?.email_needed_items} />
           </div>
 
           <div className="sm:col-span-2">

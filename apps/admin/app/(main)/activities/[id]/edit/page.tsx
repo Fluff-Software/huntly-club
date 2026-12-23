@@ -82,6 +82,8 @@ export default async function EditActivityPage({
           estimated_duration: activity.estimated_duration ?? null,
           optional_items: activity.optional_items ?? null,
           preparation_message: activity.preparation_message ?? null,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          email_needed_items: (activity as any).email_needed_items ?? null,
           reminder_message: activity.reminder_message ?? null,
           prep_checklist: Array.isArray(activity.prep_checklist)
             ? activity.prep_checklist

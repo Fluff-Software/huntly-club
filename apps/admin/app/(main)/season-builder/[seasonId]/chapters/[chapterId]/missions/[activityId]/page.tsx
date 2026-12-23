@@ -12,7 +12,7 @@ async function getActivity(activityId: number) {
   const { data, error } = await supabase
     .from("activities")
     .select(
-      "id, name, title, description, mission_type, safety_notes, content_status, estimated_duration, steps, prep_checklist, intro_captain, intro_captain_pose, intro_dialogue, debrief_question_1, debrief_question_2, optional_items"
+      "id, name, title, description, mission_type, safety_notes, email_needed_items, content_status, estimated_duration, steps, prep_checklist, intro_captain, intro_captain_pose, intro_dialogue, debrief_question_1, debrief_question_2, optional_items"
     )
     .eq("id", activityId)
     .single();
@@ -164,6 +164,7 @@ export default async function MissionEditorPage({
               chapterId={chapterIdNum}
               initialMissionType={(activity.mission_type as "outdoor" | "indoor" | "hybrid") ?? null}
               initialSafetyNotes={activity.safety_notes ?? ""}
+              initialNeededItems={activity.email_needed_items ?? []}
               initialDescription={activity.description ?? ""}
               initialEstimatedDuration={activity.estimated_duration ?? ""}
               initialContentStatus={(activity.content_status as ContentStatus) ?? "concept"}

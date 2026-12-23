@@ -192,24 +192,32 @@ export function ImageCropModal({
   const blurMaskRef = useRef<HTMLCanvasElement | null>(null);
   const blurOverlayRef = useRef<HTMLCanvasElement | null>(null);
 
+  // A drag that starts inside the dialog (e.g. a crop handle) but is released over the
+  // backdrop still fires a click on the backdrop. Only treat it as "click outside" when
+  // the press also began on the backdrop.
+  const pressStartedOnBackdrop = useRef(false);
+
   const requestCancel = useCallback(() => {
     if (pending) return;
     onCancel();
   }, [pending, onCancel]);
 
-  const previewUrl = useMemo(() => {
-    if (!file) return null;
-    return URL.createObjectURL(file);
+  // Create and revoke the object URL in the same effect so it survives React's dev-mode
+  // mount/unmount/mount cycle (a memoised URL gets revoked and then reused, showing a broken image).
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
   }, [file]);
 
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    if (!previewUrl) return;
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
 
   useEffect(() => {
     if (!open) return;
@@ -441,7 +449,13 @@ export function ImageCropModal({
       role="dialog"
       aria-labelledby="image-crop-title"
       data-image-crop-modal
-      onClick={() => requestCancel()}
+      onPointerDown={(e) => {
+        pressStartedOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && pressStartedOnBackdrop.current) requestCancel();
+        pressStartedOnBackdrop.current = false;
+      }}
     >
       <div
         className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-stone-200"

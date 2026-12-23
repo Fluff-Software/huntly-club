@@ -135,11 +135,11 @@ export function PhotoReviewCards({ initialPhotos }: Props) {
       disabled: reviewBusy || !current,
     });
 
-  const handleDenyConfirm = (reason: string, sendEmail: boolean) => {
+  const handleDenyConfirm = (reason: string) => {
     if (!current) return;
     setPendingAction("deny");
     startTransition(async () => {
-      await denyPhoto({}, current.photo_id, reason || undefined, sendEmail);
+      await denyPhoto({}, current.photo_id, reason || undefined);
       setDenyReasonOpen(false);
       setPhotos((prev) => prev.slice(1));
       if (photos.length <= 1) router.refresh();

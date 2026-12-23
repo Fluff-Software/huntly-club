@@ -123,10 +123,10 @@ export function PhotoCardWithMenu({ photo, variant }: Props) {
         <DenyReasonModal
           open={denyReasonOpen}
           onClose={() => setDenyReasonOpen(false)}
-          onConfirm={async (reason, sendEmail) => {
+          onConfirm={async (reason) => {
             setDenyReasonOpen(false);
             await handleAction(() =>
-              denyPhoto({}, photo.photo_id, reason || undefined, sendEmail)
+              denyPhoto({}, photo.photo_id, reason || undefined)
             );
           }}
           pending={pending}

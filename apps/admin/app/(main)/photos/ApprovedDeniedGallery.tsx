@@ -88,14 +88,14 @@ export function ApprovedDeniedGallery({ photos, variant }: Props) {
         <DenyReasonModal
           open={denyReasonOpen}
           onClose={() => setDenyReasonOpen(false)}
-          onConfirm={async (reason, sendEmail) => {
+          onConfirm={async (reason) => {
             setDenyReasonOpen(false);
             await handleBulkAction(() =>
-              bulkDenyPhotos({}, selectedArray, reason || undefined, sendEmail)
+              bulkDenyPhotos({}, selectedArray, reason || undefined)
             );
           }}
           title="Deny selected photos"
-          message="Please provide a reason for denying these photos."
+          message="Add a reason if you like. It is included in the email to the families."
           pending={pending}
         />
       )}

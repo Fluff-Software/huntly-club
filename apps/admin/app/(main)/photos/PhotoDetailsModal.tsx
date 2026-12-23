@@ -210,10 +210,10 @@ export function PhotoDetailsModal({
       <DenyReasonModal
         open={denyReasonOpen}
         onClose={() => setDenyReasonOpen(false)}
-        onConfirm={async (reason, sendEmail) => {
+        onConfirm={async (reason) => {
           setDenyReasonOpen(false);
           setActionPending(true);
-          const result = await denyPhoto({}, photoId, reason || undefined, sendEmail);
+          const result = await denyPhoto({}, photoId, reason || undefined);
           setActionPending(false);
           if (!result.error) {
             onClose();

@@ -45,13 +45,10 @@ export async function approvePhoto(
 export async function denyPhoto(
   _prev: ReviewActionResult,
   photoId: number,
-  reason?: string | null,
-  sendEmail: boolean = true
+  reason?: string | null
 ): Promise<ReviewActionResult> {
-  const reasonTrimmed = (reason ?? "").trim();
-  if (!reasonTrimmed) {
-    return { error: "A reason for denial is required." };
-  }
+  // The reason is optional; an empty one is stored as null and the email uses its default wording.
+  const reasonTrimmed = (reason ?? "").trim() || null;
   try {
     const supabase = createServerSupabaseClient();
     const { error } = await supabase
@@ -63,16 +60,14 @@ export async function denyPhoto(
       .eq("photo_id", photoId);
 
     if (error) return { error: error.message };
-    if (sendEmail) {
-      // Best-effort: notify the user via email that their photo was denied.
-      // This should not block the admin action or surface errors to the UI.
-      try {
-        await supabase.functions.invoke("photo-denied-email", {
-          body: { photoIds: [photoId] },
-        });
-      } catch (e) {
-        console.error("Failed to invoke photo-denied-email function:", e);
-      }
+    // Best-effort: notify the user via email that their photo was denied.
+    // This should not block the admin action or surface errors to the UI.
+    try {
+      await supabase.functions.invoke("photo-denied-email", {
+        body: { photoIds: [photoId] },
+      });
+    } catch (e) {
+      console.error("Failed to invoke photo-denied-email function:", e);
     }
     revalidatePath("/photos");
     revalidatePath("/photos/review");
@@ -216,14 +211,11 @@ export async function deletePhoto(
 export async function bulkDenyPhotos(
   _prev: ReviewActionResult,
   photoIds: number[],
-  reason?: string | null,
-  sendEmail: boolean = true
+  reason?: string | null
 ): Promise<ReviewActionResult> {
   if (photoIds.length === 0) return {};
-  const reasonTrimmed = (reason ?? "").trim();
-  if (!reasonTrimmed) {
-    return { error: "A reason for denial is required." };
-  }
+  // The reason is optional; an empty one is stored as null and the email uses its default wording.
+  const reasonTrimmed = (reason ?? "").trim() || null;
   try {
     const supabase = createServerSupabaseClient();
     const { error } = await supabase
@@ -235,15 +227,13 @@ export async function bulkDenyPhotos(
       .in("photo_id", photoIds);
 
     if (error) return { error: error.message };
-    if (sendEmail) {
-      // Best-effort: notify each user whose photo was denied.
-      try {
-        await supabase.functions.invoke("photo-denied-email", {
-          body: { photoIds },
-        });
-      } catch (e) {
-        console.error("Failed to invoke photo-denied-email function (bulk):", e);
-      }
+    // Best-effort: notify each user whose photo was denied.
+    try {
+      await supabase.functions.invoke("photo-denied-email", {
+        body: { photoIds },
+      });
+    } catch (e) {
+      console.error("Failed to invoke photo-denied-email function (bulk):", e);
     }
     revalidatePath("/photos");
     revalidatePath("/photos/review");

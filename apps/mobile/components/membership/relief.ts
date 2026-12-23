@@ -13,6 +13,7 @@ import {
   StrokeJoin,
   type SkCanvas,
   type SkImage,
+  type SkPath,
   type SkTypefaceFontProvider,
 } from "@shopify/react-native-skia";
 import {
@@ -183,7 +184,7 @@ export function bakeCardBack(
   });
 }
 
-function stitch(canvas: SkCanvas, path: ReturnType<typeof pocketPath>): void {
+export function stitch(canvas: SkCanvas, path: SkPath): void {
   // The groove the thread sits in, then the thread itself.
   const groove = soften(channelPaint("pressed", 0.55), 1.1);
   groove.setStyle(PaintStyle.Stroke);

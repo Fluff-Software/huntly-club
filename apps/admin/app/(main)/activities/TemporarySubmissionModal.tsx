@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import { ImageCropModal } from "@/components/ImageCropModal";
 import { PHOTO_REVIEW_ASPECT, imageAspectStyle } from "@/lib/image-aspects";
@@ -59,10 +59,16 @@ function TemporarySubmissionForm({
     editing?.photos.map((p) => p.photo_url) ?? []
   );
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isUploading, startUpload] = useTransition();
+  const [uploadingCount, setUploadingCount] = useState(0);
+  const isUploading = uploadingCount > 0;
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [cropOpen, setCropOpen] = useState(false);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  // Files chosen in one go wait here; the first one is shown in the crop modal.
+  const [cropQueue, setCropQueue] = useState<File[]>([]);
+  const pendingFile = cropQueue[0] ?? null;
+  const cropOpen = pendingFile !== null;
+  const [cropKey, setCropKey] = useState(0);
+  // Uploads run one after another so photos keep the order they were picked in.
+  const uploadChain = useRef<Promise<void>>(Promise.resolve());
 
   const action = editing
     ? updateTemporarySubmission.bind(null, activityId, editing.id)
@@ -86,34 +92,42 @@ function TemporarySubmissionForm({
   }, [onClose, pending, isUploading]);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files ?? []);
     e.target.value = "";
+    if (files.length === 0) return;
     setUploadError(null);
-    setPendingFile(file);
-    setCropOpen(true);
+    setCropQueue((prev) => [...prev, ...files]);
+  }
+
+  function advanceCropQueue() {
+    setCropQueue((prev) => prev.slice(1));
+    setCropKey((k) => k + 1);
   }
 
   function handleConfirmCrop(croppedFile: File) {
-    setCropOpen(false);
-    setPendingFile(null);
-    startUpload(async () => {
-      let fileToUpload = croppedFile;
+    advanceCropQueue();
+    setUploadingCount((n) => n + 1);
+    uploadChain.current = uploadChain.current.then(async () => {
       try {
-        fileToUpload = await compressImageFileForUpload(croppedFile);
-      } catch (err) {
-        setUploadError(err instanceof Error ? err.message : "Failed to process image");
-        return;
+        let fileToUpload = croppedFile;
+        try {
+          fileToUpload = await compressImageFileForUpload(croppedFile);
+        } catch (err) {
+          setUploadError(err instanceof Error ? err.message : "Failed to process image");
+          return;
+        }
+        const formData = new FormData();
+        formData.set("file", fileToUpload);
+        formData.set("activityId", String(activityId));
+        const result = await uploadTemporarySubmissionPhoto(formData);
+        if (result.error || !result.url) {
+          setUploadError(result.error ?? "Upload failed");
+          return;
+        }
+        setPhotoUrls((prev) => [...prev, result.url!]);
+      } finally {
+        setUploadingCount((n) => n - 1);
       }
-      const formData = new FormData();
-      formData.set("file", fileToUpload);
-      formData.set("activityId", String(activityId));
-      const result = await uploadTemporarySubmissionPhoto(formData);
-      if (result.error || !result.url) {
-        setUploadError(result.error ?? "Upload failed");
-        return;
-      }
-      setPhotoUrls((prev) => [...prev, result.url!]);
     });
   }
 
@@ -233,6 +247,7 @@ function TemporarySubmissionForm({
                 ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple
                 className="hidden"
                 onChange={handleFileChange}
               />
@@ -242,7 +257,7 @@ function TemporarySubmissionForm({
                 onClick={() => fileInputRef.current?.click()}
                 className="rounded-xl border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
               >
-                {isUploading ? "Uploading…" : "Upload photo"}
+                {isUploading ? "Uploading…" : "Upload photos"}
               </button>
             </div>
             {uploadError && (
@@ -269,7 +284,7 @@ function TemporarySubmissionForm({
             </button>
             <button
               type="submit"
-              disabled={pending || isUploading || photoUrls.length === 0}
+              disabled={pending || isUploading || cropOpen || photoUrls.length === 0}
               className="rounded-xl bg-huntly-forest px-4 py-2 text-sm font-medium text-huntly-cream hover:bg-huntly-leaf disabled:opacity-50"
             >
               {pending ? "Saving…" : editing ? "Save changes" : "Add submission"}
@@ -278,13 +293,16 @@ function TemporarySubmissionForm({
         </form>
 
         <ImageCropModal
+          key={cropKey}
           open={cropOpen}
           file={pendingFile}
+          title={
+            cropQueue.length > 1
+              ? `Crop photo (${cropQueue.length - 1} more after this)`
+              : undefined
+          }
           aspect={PHOTO_REVIEW_ASPECT}
-          onCancel={() => {
-            setCropOpen(false);
-            setPendingFile(null);
-          }}
+          onCancel={advanceCropQueue}
           onConfirm={handleConfirmCrop}
         />
       </div>

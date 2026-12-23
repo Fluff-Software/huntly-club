@@ -4,7 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // @ts-ignore Deno-style relative imports are resolved by Edge runtime.
 import { sendEmail } from "../_shared/mailjet.ts";
 // @ts-ignore Deno-style relative imports are resolved by Edge runtime.
-import { wrapEmailBody } from "../_shared/emailTemplate.ts";
+import { ctaButton, wrapEmailBody } from "../_shared/emailTemplate.ts";
 // @ts-ignore Deno-style relative imports are resolved by Edge runtime.
 import { preparationUnlockDateForSend } from "../_shared/chapterNotificationSchedule.ts";
 
@@ -29,7 +29,27 @@ function jsonResponse(body: object, status: number, headers?: HeadersInit) {
   });
 }
 
-type MissionRow = { id: number; title: string; preparation_message: string | null };
+type MissionRow = {
+  id: number;
+  title: string;
+  preparation_message: string | null;
+  needed_items: string[];
+  image_url: string | null;
+};
+
+/** Only absolute https URLs work in email clients (no local/dev or relative URLs). */
+function emailSafeImageUrl(value: unknown): string | null {
+  const url = String(value ?? "").trim();
+  return /^https:\/\/\S+$/i.test(url) ? url : null;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 type UserDataRow = { user_id: string };
 
 async function parseBody(req: Request): Promise<{ dryRun: boolean; testEmail: string | null }> {
@@ -127,7 +147,7 @@ deno.serve(async (req) => {
     // Missions (activities) releasing today, regardless of chapter/campfire linkage.
     const { data: missionRows, error: missionsError } = await admin
       .from("activities")
-      .select("id, title, preparation_message")
+      .select("id, title, preparation_message, email_needed_items, image")
       .eq("content_status", "published")
       .eq("release_date", targetDate)
       .order("id", { ascending: true });
@@ -142,6 +162,10 @@ deno.serve(async (req) => {
         id: Number(a.id),
         title: String(a.title ?? ""),
         preparation_message: a.preparation_message != null ? String(a.preparation_message) : null,
+        image_url: emailSafeImageUrl(a.image),
+        needed_items: Array.isArray(a.email_needed_items)
+          ? a.email_needed_items.map((i: unknown) => String(i ?? "").trim()).filter((i: string) => i !== "")
+          : [],
       }))
       .filter((a: MissionRow) => a.title.trim() !== "");
 
@@ -179,23 +203,41 @@ deno.serve(async (req) => {
         }
       </p>
       <p style="margin: 0 0 16px; color: #36454F;">
-        Here are a few mission prep notes to help you get ready:
+        Here is what to know to get ready:
       </p>
     `;
 
-    const listItems = `
-      <ul style="margin: 0 0 16px; padding-left: 18px; color: #36454F;">
-        ${missions
-          .map((m) => {
-            const msg = (m.preparation_message ?? "").trim();
-            const safeMsg = msg ? msg.replace(/\n/g, "<br/>") : "Open the app for details.";
-            return `<li style="margin: 0 0 10px;"><strong>${m.title}</strong><br/>${safeMsg}</li>`;
-          })
-          .join("")}
-      </ul>
-    `;
+    const listItems = missions
+      .map((m) => {
+        const msg = (m.preparation_message ?? "").trim();
+        const safeMsg = msg ? msg.replace(/\n/g, "<br/>") : "Open the app for details.";
+        const banner = m.image_url
+          ? `<img src="${escapeHtml(m.image_url)}" alt="${escapeHtml(m.title)}" width="432" style="display: block; width: 100%; max-width: 100%; height: auto; border-radius: 12px 12px 0 0;" />`
+          : "";
+        const needed =
+          m.needed_items.length > 0
+            ? `<p style="margin: 14px 0 4px; font-weight: 600; color: #2D5A27;">Things you might need</p>
+               <ul style="margin: 0; padding-left: 18px; color: #36454F;">${m.needed_items
+                 .map((item) => `<li style="margin: 0 0 2px;">${escapeHtml(item)}</li>`)
+                 .join("")}</ul>`
+            : "";
+        const radius = m.image_url ? "0 0 12px 12px" : "12px";
+        const borderTop = m.image_url ? "border-top: 0;" : "";
+        return `
+          <div style="margin: 0 0 20px;">
+            ${banner}
+            <div style="padding: 16px; border: 1px solid #A8D5BA; ${borderTop} border-radius: ${radius}; background-color: #FFFFFF;">
+              <p style="margin: 0 0 6px; font-size: 18px; font-weight: 700; color: #2D5A27;">${escapeHtml(m.title)}</p>
+              <p style="margin: 0; color: #36454F;">${safeMsg}</p>
+              ${needed}
+            </div>
+          </div>`;
+      })
+      .join("");
 
-    const htmlPart = wrapEmailBody(intro + listItems);
+    // A plain https link works in every email client (app deep links do not).
+    const openUrl = deno.env.get("EMAIL_OPEN_APP_URL") ?? "https://www.huntly.world";
+    const htmlPart = wrapEmailBody(intro + listItems + ctaButton(openUrl, "Open Huntly World"));
     const textPartLines: string[] = [];
     textPartLines.push("Hi there,", "");
     textPartLines.push(
@@ -207,7 +249,12 @@ deno.serve(async (req) => {
     for (const m of missions) {
       const msg = (m.preparation_message ?? "").trim();
       textPartLines.push(`- ${m.title}${msg ? `: ${msg}` : ""}`);
+      if (m.needed_items.length > 0) {
+        textPartLines.push("  Things you might need:");
+        for (const item of m.needed_items) textPartLines.push(`    * ${item}`);
+      }
     }
+    textPartLines.push("", `Open Huntly World: ${openUrl}`);
     textPartLines.push("", "— The Huntly World team");
     const textPart = textPartLines.join("\n");
 

@@ -4,14 +4,17 @@
  * isn't drawn until the pack is actually opened.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ExploreCardPackReveal } from "@/components/explore/ExploreCardPackReveal";
+import { LitPack } from "@/components/explore/lit/LitPack";
+import { PressableScale } from "@/components/lit/PressableScale";
+import { useSceneLight, type SceneLight } from "@/components/lit/useSceneLight";
 import { FKButton, FKCard, FKLoading, FKPageHeader } from "@/components/fieldkit";
 import { FK, FONT, RADIUS, TYPE } from "@/constants/fieldKit";
-import { explorePackArt } from "@/constants/exploreBinder";
+import { EXPLORE_PACK_ASPECT, explorePackArt } from "@/constants/exploreBinder";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useBankedPacksByProfile } from "@/hooks/useBankedPacksByProfile";
 import { openExplorePack, exploreUserMessage, ExploreStopsRequestError } from "@/services/exploreStopsService";
@@ -20,9 +23,6 @@ import type { ExploreAward, ExplorePackRecord } from "@/types/exploreStops";
 const H_PAD = 20;
 const GRID_GAP = 12;
 const COLUMNS = 2;
-
-/** Native pixel size of explore-pack-full.png (see ExploreCardPackReveal.tsx). */
-const PACK_ASPECT = 501 / 1024;
 
 type PackGroup = {
   key: string;
@@ -58,6 +58,45 @@ function packCaption(group: PackGroup): string {
 
 function explorerName(p: { name: string; nickname?: string | null }): string {
   return (p.nickname || p.name || "").trim() || "Explorer";
+}
+
+function PackTile({
+  group,
+  light,
+  onPress,
+}: {
+  group: PackGroup;
+  light: SceneLight;
+  onPress: () => void;
+}) {
+  const [width, setWidth] = useState(0);
+  const count = group.packs.length;
+  const art = explorePackArt(group.source, group.eventSlug);
+  return (
+    <View style={styles.tileCell}>
+      <PressableScale
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${count} ${packCaption(group).toLowerCase()}${count === 1 ? "" : "s"}`}
+        style={styles.tileCard}
+      >
+        <View style={styles.tile} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          {count > 1 ? (
+            <Image source={art} style={[styles.tileImage, styles.tileBehind]} resizeMode="contain" />
+          ) : null}
+          {width > 0 ? <LitPack width={width} source={art} light={light} /> : null}
+          {count > 1 ? (
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>×{count}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={styles.tileCaption} numberOfLines={1}>
+          {packCaption(group)}
+        </Text>
+      </PressableScale>
+    </View>
+  );
 }
 
 export default function ExplorePacksScreen() {
@@ -105,6 +144,8 @@ export default function ExplorePacksScreen() {
 
   const [packQueue, setPackQueue] = useState<ExplorePackRecord[] | null>(null);
   const [packQueueIndex, setPackQueueIndex] = useState(0);
+  // The opened pack brings its own light.
+  const light = useSceneLight(packQueue === null);
 
   /** Opens the tapped group's packs first, then the rest of that profile's packs. */
   function openTile(profilePacks: ExplorePackRecord[], group: ExplorePackRecord[]) {
@@ -193,31 +234,12 @@ export default function ExplorePacksScreen() {
                     ) : null}
                     <View style={styles.grid}>
                       {groupPacks(packs).map((group) => (
-                        <Pressable
+                        <PackTile
                           key={group.key}
+                          group={group}
+                          light={light}
                           onPress={() => openTile(packs, group.packs)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Open ${group.packs.length} ${packCaption(group).toLowerCase()}${
-                            group.packs.length === 1 ? "" : "s"
-                          }`}
-                          style={styles.tileCard}
-                        >
-                          <View style={styles.tile}>
-                            <Image
-                              source={explorePackArt(group.source, group.eventSlug)}
-                              style={styles.tileImage}
-                              resizeMode="contain"
-                            />
-                            {group.packs.length > 1 ? (
-                              <View style={styles.countBadge}>
-                                <Text style={styles.countBadgeText}>×{group.packs.length}</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          <Text style={styles.tileCaption} numberOfLines={1}>
-                            {packCaption(group)}
-                          </Text>
-                        </Pressable>
+                        />
                       ))}
                     </View>
                   </View>
@@ -240,10 +262,7 @@ export default function ExplorePacksScreen() {
         <ExploreCardPackReveal
           key={packQueue[packQueueIndex]!.id}
           visible
-          packSource={explorePackArt(
-            packQueue[packQueueIndex]!.source,
-            packQueue[packQueueIndex]!.eventSlug
-          )}
+          pack={packQueue[packQueueIndex]!}
           onRipComplete={commitPackFromQueue}
           onClose={closeQueue}
           queueRemaining={packQueue.length - packQueueIndex - 1}
@@ -274,21 +293,24 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: GRID_GAP,
   },
+  tileCell: { width: `${100 / COLUMNS - 3}%` },
   tileCard: {
-    width: `${100 / COLUMNS - 3}%`,
     borderRadius: RADIUS.lg,
     padding: 14,
     backgroundColor: FK.paper,
   },
   tile: {
-    aspectRatio: PACK_ASPECT,
+    aspectRatio: EXPLORE_PACK_ASPECT,
     alignItems: "center",
     justifyContent: "center",
   },
   tileImage: {
+    position: "absolute",
     width: "100%",
     height: "100%",
   },
+  /** The next pack in the pile, fanned out from behind. */
+  tileBehind: { transform: [{ rotate: "5deg" }, { translateX: 5 }] },
   tileCaption: {
     fontFamily: FONT.displayBold,
     fontSize: 16,

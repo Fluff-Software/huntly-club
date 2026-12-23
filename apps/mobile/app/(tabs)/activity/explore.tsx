@@ -67,7 +67,6 @@ import {
   getExploreStopsNear,
   openExplorePack,
 } from "@/services/exploreStopsService";
-import { explorePackArt } from "@/constants/exploreBinder";
 import { metersBetween } from "@/services/trackingSessionService";
 import { newIdempotencyKey } from "@/utils/idempotency";
 import { exploreClaimDay, msUntilExploreMidnight } from "@/utils/exploreDay";
@@ -1295,7 +1294,7 @@ export default function ExploreScreen() {
         {packSession ? (
           <ExploreCardPackReveal
             visible
-            packSource={explorePackArt("stop_claim", packSession.packIds[0]?.eventSlug)}
+            pack={{ source: "stop_claim", eventSlug: packSession.packIds[0]?.eventSlug }}
             onRipComplete={commitPackClaim}
             onSaveForLater={() => closePack()}
             onClose={() => {

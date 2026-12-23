@@ -19,7 +19,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-rou
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BinderCardPocket, fitBinderCardSize } from "@/components/explore/BinderCardPocket";
+import { BinderCardPocket, fitBinderCardSize, type CardRect } from "@/components/explore/BinderCardPocket";
 import {
   BinderInteractionProvider,
   useBinderInteraction,
@@ -82,7 +82,7 @@ type BinderGridRowProps = {
   columns: number;
   cardW: number;
   cardH: number;
-  onOpenCard: (card: BinderCardEntry) => void;
+  onOpenCard: (card: BinderCardEntry, from: CardRect | null) => void;
 };
 
 function BinderGridRow({ row, columns, cardW, cardH, onOpenCard }: BinderGridRowProps) {
@@ -105,7 +105,7 @@ function BinderGridRow({ row, columns, cardW, cardH, onOpenCard }: BinderGridRow
             height={cardH}
             highlighted={highlightId === card.id}
             isPulled={pulledId === card.id}
-            onPress={() => onOpenCard(card)}
+            onPress={(from) => onOpenCard(card, from)}
           />
         </View>
       ))}
@@ -161,6 +161,7 @@ export default function ExploreCollectionScreen() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<BinderCardEntry | null>(null);
   const [pulledId, setPulledId] = useState<string | null>(null);
+  const [pulledFrom, setPulledFrom] = useState<CardRect | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(
     typeof highlightCardId === "string" ? highlightCardId : null
   );
@@ -483,6 +484,7 @@ export default function ExploreCollectionScreen() {
     });
     const card = filtered[idx];
     if (card) {
+      setPulledFrom(null);
       setPulledId(card.id);
       setSelected(card);
     }
@@ -490,7 +492,8 @@ export default function ExploreCollectionScreen() {
     return () => clearTimeout(t);
   }, [highlightId, filtered, rowStride, headerH]);
 
-  function openCard(card: BinderCardEntry) {
+  function openCard(card: BinderCardEntry, from: CardRect | null) {
+    setPulledFrom(from);
     setPulledId(card.id);
     setSelected(card);
   }
@@ -845,7 +848,9 @@ export default function ExploreCollectionScreen() {
         />
 
         <ExploreCardDetail
+          key={selected?.id ?? "none"}
           card={selected}
+          from={pulledFrom}
           onClose={closeDetail}
           onTrade={tradeLabel ? handleTrade : undefined}
           tradeLabel={tradeLabel}
@@ -854,7 +859,7 @@ export default function ExploreCollectionScreen() {
         {tradeSession ? (
           <ExploreCardPackReveal
             visible
-            packSource={EXPLORE_PACK_ART_BY_SOURCE.trade}
+            pack={{ source: "trade" }}
             onRipComplete={commitTradeClaim}
             onClose={() => {
               setTradeSession(null);

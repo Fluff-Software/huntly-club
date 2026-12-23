@@ -1,5 +1,7 @@
 /** Explore binder rarity / category colours (Step 9). */
 
+import { FK } from "@/constants/fieldKit";
+
 export type ExploreCardRarity = "common" | "uncommon" | "rare" | "very_rare" | string;
 
 export const EXPLORE_RARITY_COLORS: Record<string, string> = {
@@ -17,6 +19,45 @@ export const EXPLORE_CARD_ART_WIDTH = 682;
 export const EXPLORE_CARD_ART_HEIGHT = 1024;
 /** width / height — keep binder + reveal frames matched to the asset. */
 export const EXPLORE_CARD_ART_ASPECT = EXPLORE_CARD_ART_WIDTH / EXPLORE_CARD_ART_HEIGHT;
+
+/** Card faces are laid out at this width and scaled to fit wherever they are shown. */
+export const EXPLORE_CARD_DESIGN_WIDTH = 280;
+/** Corner radius at the design width. */
+export const EXPLORE_CARD_RADIUS = 14;
+
+/** Field kit paper and cream for the card's panels and picture frame. */
+export const EXPLORE_CARD_INK = {
+  text: FK.ink,
+  panel: "rgba(255,253,246,0.93)",
+  panelEdge: "rgba(16,37,27,0.16)",
+  frame: FK.sunbeam,
+  frameEdge: FK.sunbeamEdge,
+  frameInner: "#A8916A",
+} as const;
+
+/** width / height of the pack art. */
+export const EXPLORE_PACK_ASPECT = 501 / 1024;
+
+/** Card front by rarity; event cards have their own. */
+export const EXPLORE_CARD_BG_BY_RARITY: Record<string, number> = {
+  common: require("@/assets/images/explore-card-bg-common.png"),
+  uncommon: require("@/assets/images/explore-card-bg-uncommon.png"),
+  rare: require("@/assets/images/explore-card-bg-rare.png"),
+  very_rare: require("@/assets/images/explore-card-bg-very-rare.png"),
+  halloween: require("@/assets/images/explore-card-bg-halloween.png"),
+  christmas: require("@/assets/images/explore-card-bg-christmas.png"),
+};
+/** Undiscovered cards, and any rarity without art of its own. */
+export const EXPLORE_CARD_BG = require("@/assets/images/explore-card-bg.png") as number;
+
+/** Limited-time event cards get a themed back colour. */
+export const EXPLORE_CARD_BACK_BY_RARITY: Record<string, number> = {
+  halloween: require("@/assets/images/explore-card-back-halloween.png"),
+  christmas: require("@/assets/images/explore-card-back-christmas.png"),
+};
+export const EXPLORE_CARD_BACK = require("@/assets/images/explore-card-back.png") as number;
+/** The wordmark, drawn on top of every back so it's identical on all of them. */
+export const EXPLORE_CARD_BACK_LOGO = require("@/assets/images/explore-card-logo.png") as number;
 
 /** Pack art by banked-pack source — keep the rip animation matched to the inventory tile. */
 export const EXPLORE_PACK_ART_BY_SOURCE: Record<"stop_claim" | "trade", number> = {

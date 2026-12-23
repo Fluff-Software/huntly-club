@@ -47,6 +47,7 @@ function useSuedeUniforms({ theme, layout, light, threadColour }: Omit<HalfProps
     dark: theme.suedeDark,
     pale: theme.suedeLight,
     thread,
+    weave: 0,
   }));
 }
 

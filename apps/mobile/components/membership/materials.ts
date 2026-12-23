@@ -98,8 +98,9 @@ half4 main(float2 p) {
 `);
 
 /**
- * Napped suede. Relief channels: r body height (blurred silhouette gives the
- * rolled edge), g pressed marks, b raised thread.
+ * Napped suede, or canvas as weave goes from 0 to 1. Relief channels: r body
+ * height (blurred silhouette gives the rolled edge), g pressed marks, b raised
+ * thread.
  */
 export const suedeEffect = compile(`
 uniform shader relief;
@@ -108,11 +109,14 @@ uniform float2 light;
 uniform float3 dark;
 uniform float3 pale;
 uniform float3 thread;
+uniform float weave;
 ${NOISE}
 float height(float2 p) {
   float3 r = relief.eval(p).rgb;
   float nap = noise(p * float2(1.9, 1.3)) * 0.30 + noise(p * 0.55) * 0.34;
-  return r.r * 7.0 - r.g * 1.9 + r.b * 1.7 + nap * (1.0 - r.b * 0.8);
+  float2 yarn = sin(p * 2.3);
+  float cloth = max(yarn.x, yarn.y) * 0.3 + nap * 0.45;
+  return r.r * 7.0 - r.g * 1.9 + r.b * 1.7 + mix(nap, cloth, weave) * (1.0 - r.b * 0.8);
 }
 half4 main(float2 p) {
   float e = 0.6;

@@ -1,11 +1,12 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { Image as RNImage, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { setStatusBarStyle } from "expo-status-bar";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { FKLoading, FKScreen } from "@/components/fieldkit";
+import { MeTiles, type MeTile } from "@/components/me/MeTiles";
 import { MembershipWalletButton } from "@/components/membership/MembershipWalletButton";
 import { ParentPinModal } from "@/components/ParentPinModal";
 import { FK, FONT, RADIUS, TYPE } from "@/constants/fieldKit";
@@ -20,11 +21,6 @@ import { markParentGatePassed } from "@/services/parentGateSession";
 import { supabase } from "@/services/supabase";
 import { familyHeading } from "@/utils/familyNames";
 
-const BINDER = require("@/assets/images/backpack-card-binder.png");
-const BADGES = require("@/assets/images/backpack-badges-v2.png");
-const JOURNAL = require("@/assets/images/journal-bg.png");
-const PRINTABLES = require("@/assets/images/backpack-resources.png");
-
 type GrownUpLink = { icon: keyof typeof Ionicons.glyphMap; title: string; sub: string; href: string };
 
 const GROWN_UP_LINKS: GrownUpLink[] = [
@@ -33,8 +29,6 @@ const GROWN_UP_LINKS: GrownUpLink[] = [
   { icon: "settings-outline", title: "Settings", sub: "Emails, location, privacy", href: "/(tabs)/settings" },
   { icon: "book-outline", title: "Grown-up guides", sub: "Ideas and resources for you", href: "/(tabs)/parents" },
 ];
-
-type Tile = { key: string; title: string; sub: string; art: ImageSourcePropType; colour: string; href: string };
 
 /** The explorers' own corner: everyone in the family, their collection, badges, journal and team. */
 export default function MeScreen() {
@@ -56,8 +50,12 @@ export default function MeScreen() {
     void refetch();
     void loadRace();
     void getLocationPermissionStatus().then(setLocationPermission);
-    const { count } = await supabase.from("explore_stop_claims").select("id", { count: "exact", head: true }).in("profile_id", ids);
-    setCards(count ?? 0);
+    // Cards owned, not stops claimed: trades and packs still to open would throw that off.
+    const { count, error } = await supabase
+      .from("explore_profile_cards")
+      .select("id", { count: "exact", head: true })
+      .in("profile_id", ids);
+    if (!error) setCards(count ?? 0);
   }, [ids, refetch, loadRace]);
 
   useFocusEffect(
@@ -73,13 +71,20 @@ export default function MeScreen() {
 
   // Binder shows wherever Explore runs, or once a family already has cards.
   const showBinder = exploreSupported || cards > 0;
-  const tiles: Tile[] = [
+  const tiles: MeTile[] = [
     ...(showBinder
-      ? [{ key: "binder", title: "Card binder", sub: cards === 1 ? "1 card" : `${cards} cards`, art: BINDER, colour: "#3F7A55", href: "/(tabs)/activity/explore-collection" }]
+      ? [
+          {
+            key: "binder" as const,
+            title: "Card binder",
+            sub: cards === 1 ? "1 card" : `${cards} cards`,
+            onPress: () => go("/(tabs)/activity/explore-collection"),
+          },
+        ]
       : []),
-    { key: "badges", title: "Badges", sub: "What you've earned", art: BADGES, colour: "#5FA34B", href: "/(tabs)/badges" },
-    { key: "journal", title: "Journal", sub: "Your adventures", art: JOURNAL, colour: "#5B7FA6", href: "/(tabs)/journal-book" },
-    { key: "printables", title: "Printables", sub: "Sheets and extras", art: PRINTABLES, colour: "#3A5248", href: "/(tabs)/resources" },
+    { key: "badges", title: "Badges", sub: "What you've earned", onPress: () => go("/(tabs)/badges") },
+    { key: "journal", title: "Journal", sub: "Your adventures", onPress: () => go("/(tabs)/journal-book") },
+    { key: "printables", title: "Printables", sub: "Sheets and extras", onPress: () => go("/(tabs)/resources") },
   ];
 
   return (
@@ -132,25 +137,7 @@ export default function MeScreen() {
           <Stat value={stats.streakWeeks} label="Week streak" />
         </View>
 
-        <View style={styles.grid}>
-          {tiles.map((t, i) => (
-            <Pressable
-              key={t.key}
-              onPress={() => go(t.href)}
-              // An odd tile out spans the row so the grid never leaves a gap.
-              style={[styles.tile, { backgroundColor: t.colour }, tiles.length % 2 === 1 && i === tiles.length - 1 && styles.tileWide]}
-              accessibilityRole="button"
-              accessibilityLabel={`${t.title}. ${t.sub}`}
-              testID={`me-${t.key}`}
-            >
-              <RNImage source={t.art} style={styles.tileArt} resizeMode="contain" />
-              <View style={styles.tileText}>
-                <Text style={styles.tileTitle}>{t.title}</Text>
-                <Text style={styles.tileSub}>{t.sub}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
+        <MeTiles tiles={tiles} />
 
         {race.rows.length ? (
           <Pressable onPress={() => go("/(tabs)/social")} style={styles.raceRow} accessibilityRole="button" testID="me-race">
@@ -260,13 +247,6 @@ const styles = StyleSheet.create({
   stat: { flex: 1, backgroundColor: FK.paper, borderRadius: RADIUS.md, padding: 14 },
   statValue: { fontFamily: FONT.display, fontSize: 30, color: FK.ink },
   statLabel: { fontFamily: FONT.displayBold, fontSize: 14, color: FK.muted },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12, marginTop: 12 },
-  tile: { width: "48.5%", aspectRatio: 1, borderRadius: RADIUS.lg, overflow: "hidden", justifyContent: "flex-end" },
-  tileWide: { width: "100%", aspectRatio: 2.3 },
-  tileArt: { position: "absolute", top: 10, right: -6, width: "78%", height: "62%" },
-  tileText: { padding: 14 },
-  tileTitle: { fontFamily: FONT.display, fontSize: 19, color: FK.white },
-  tileSub: { fontFamily: FONT.displayBold, fontSize: 13, color: "rgba(255,255,255,0.85)", marginTop: 1 },
   raceRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -274,7 +254,7 @@ const styles = StyleSheet.create({
     backgroundColor: FK.ink,
     borderRadius: RADIUS.lg,
     padding: 16,
-    marginTop: 14,
+    marginTop: 24,
   },
   raceEyebrow: { ...TYPE.eyebrow, color: FK.mutedOnDark },
   raceText: { fontFamily: FONT.display, fontSize: 17, color: FK.white, marginTop: 2 },
